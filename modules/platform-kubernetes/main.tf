@@ -7,6 +7,15 @@ locals {
     : file(var.harbor_dockerconfig_path)
   )
 
+  # Skip Helm secret templates when TF_VAR_* are unset (2nd apply without sourcing ~/.bashrc).
+  cloudsentry_secrets_create = (
+    var.deploy_cloudsentry
+    && var.create_cloudsentry_secrets
+    && trimspace(var.gemini_api_key) != ""
+    && trimspace(var.aws_access_key_id) != ""
+    && trimspace(var.aws_secret_access_key) != ""
+  )
+
   helm_values = {
     publicBaseUrl = var.public_base_url
     imagePullSecrets = var.use_ecr_images ? [] : [
@@ -17,7 +26,7 @@ locals {
       create        = true
       encryptionKey = var.encryption_key
       cloudsentry = {
-        create              = var.deploy_cloudsentry && var.create_cloudsentry_secrets
+        create              = local.cloudsentry_secrets_create
         geminiApiKey        = var.gemini_api_key
         awsAccessKeyId      = var.aws_access_key_id
         awsSecretAccessKey  = var.aws_secret_access_key

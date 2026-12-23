@@ -268,5 +268,7 @@ engine_image_repository  = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsm
 engine_image_tag         = "latest"
 cloudsentry_image_repository = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/cloud-sentry"
 cloudsentry_image_tag        = "latest"
-# Cloud-Sentry: TF_VAR_gemini_api_key, TF_VAR_cloudsentry_aws_access_key_id, TF_VAR_cloudsentry_aws_secret_access_key in ~/.bashrc
+# Cloud-Sentry secrets: source ~/.bashrc before apply when create_cloudsentry_secrets=true
+# (TF_VAR_gemini_api_key, TF_VAR_cloudsentry_aws_access_key_id, TF_VAR_cloudsentry_aws_secret_access_key).
+# Applies without those vars skip re-rendering Cloud-Sentry secrets; existing cluster secrets are kept.
 
