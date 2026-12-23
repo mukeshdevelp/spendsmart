@@ -1,7 +1,7 @@
 [
   {
     "ParameterKey": "Ec2KeyName",
-    "ParameterValue": "observabilty.pem"
+    "ParameterValue": "spendsmart.pem"
   },
   {
     "ParameterKey": "BastionSshCidrs",
@@ -9,6 +9,6 @@
   },
   {
     "ParameterKey": "S3BucketName",
-    "ParameterValue": "athena-results-spendsmart-dev"
+    "ParameterValue": "athena-results-spendsmart-dev-418742227863"
   }
 ]
