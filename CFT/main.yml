@@ -147,7 +147,8 @@ Parameters:
   EksEndpointPublicAccess:
     Type: String
     AllowedValues: ['true', 'false']
-    Default: 'false'
+    Default: 'true'
+    Description: Must be true for Terraform/Jenkins outside the VPC to create Kubernetes pods.
 
   EksNodeInstanceType:
     Type: String

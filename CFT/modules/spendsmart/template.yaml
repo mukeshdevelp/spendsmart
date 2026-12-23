@@ -228,12 +228,20 @@ Resources:
           CH_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)
           KC_PASS=$(openssl rand -base64 18 | tr -dc 'A-Za-z0-9' | head -c 20)
           if [ '${PostgresEnabled}' = 'true' ]; then
+            cat >/tmp/postgres-values.yaml <<PGVALUES
+auth:
+  username: ${PostgresUsername}
+  password: ${PG_PASS}
+  database: ${PostgresDatabaseName}
+primary:
+  initdb:
+    scripts:
+      10-keycloak.sql: |
+        CREATE DATABASE ${KeycloakDatabaseName};
+PGVALUES
             helm upgrade --install spendsmart-postgres bitnami/postgresql \
               --namespace ${Namespace} --create-namespace \
-              --set auth.username=${PostgresUsername} \
-              --set auth.password="$PG_PASS" \
-              --set auth.database=${PostgresDatabaseName} \
-              --set primary.initdb.scripts.keycloak\\.sql="CREATE DATABASE ${KeycloakDatabaseName};" \
+              --values /tmp/postgres-values.yaml \
               --wait --timeout 10m
             kubectl -n ${Namespace} create secret generic postgres-config \
               --from-literal=POSTGRES_HOST=spendsmart-postgres-postgresql \
@@ -244,12 +252,23 @@ Resources:
               --dry-run=client -o yaml | kubectl apply -f -
           fi
           if [ '${ClickHouseEnabled}' = 'true' ]; then
+            cat >/tmp/clickhouse-values.yaml <<CHVALUES
+auth:
+  username: ${ClickHouseUsername}
+  password: $CH_PASS
+shards: 1
+replicaCount: 1
+keeper:
+  enabled: false
+persistence:
+  storageClass: gp2
+image:
+  repository: bitnamilegacy/clickhouse
+CHVALUES
             helm upgrade --install spendsmart-clickhouse bitnami/clickhouse \
               --namespace ${Namespace} --create-namespace \
-              --set auth.username=${ClickHouseUsername} \
-              --set auth.password="$CH_PASS" \
-              --set replicaCount=1 --set keeper.enabled=false \
-              --wait --timeout 15m || true
+              --values /tmp/clickhouse-values.yaml \
+              --timeout 15m
             kubectl -n ${Namespace} create secret generic clickhouse \
               --from-literal=CLICKHOUSE_HOST=spendsmart-clickhouse \
               --from-literal=CLICKHOUSE_PORT=${ClickHouseHttpPort} \
@@ -266,18 +285,27 @@ Resources:
               --dry-run=client -o yaml | kubectl apply -f -
           fi
           if [ '${KeycloakEnabled}' = 'true' ] && [ '${PostgresEnabled}' = 'true' ]; then
+            cat >/tmp/keycloak-values.yaml <<KCVALUES
+auth:
+  adminUser: ${KeycloakAdminUser}
+  adminPassword: $KC_PASS
+postgresql:
+  enabled: false
+externalDatabase:
+  host: spendsmart-postgres-postgresql
+  port: ${PostgresPort}
+  user: ${PostgresUsername}
+  password: $PG_PASS
+  database: ${KeycloakDatabaseName}
+service:
+  type: NodePort
+image:
+  repository: bitnamilegacy/keycloak
+KCVALUES
             helm upgrade --install spendsmart-keycloak bitnami/keycloak \
               --namespace ${Namespace} --create-namespace \
-              --set auth.adminUser=${KeycloakAdminUser} \
-              --set auth.adminPassword="$KC_PASS" \
-              --set postgresql.enabled=false \
-              --set externalDatabase.host=spendsmart-postgres-postgresql \
-              --set externalDatabase.port=${PostgresPort} \
-              --set externalDatabase.user=${PostgresUsername} \
-              --set externalDatabase.password="$PG_PASS" \
-              --set externalDatabase.database=${KeycloakDatabaseName} \
-              --set service.type=NodePort \
-              --wait --timeout 15m
+              --values /tmp/keycloak-values.yaml \
+              --timeout 15m
           fi
 
           git clone --depth 1 --branch ${ChartBranch} ${ChartRepository} /opt/helm-charts

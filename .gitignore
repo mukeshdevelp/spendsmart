@@ -17,4 +17,8 @@ tfplan
 *-iam
 .venv
 spendsmart-helm-charts
+.helm-charts-src
+.local-secrets.env
+.ngrok-spendsmart.pid
+.ngrok-spendsmart.log
 packaged-template.yaml

@@ -227,7 +227,9 @@ Resources:
           - !Ref PrivateSubnet1Id
           - !Ref PrivateSubnet2Id
         EndpointPrivateAccess: true
-        EndpointPublicAccess: false
+        EndpointPublicAccess: true
+        PublicAccessCidrs:
+          - 0.0.0.0/0
       UpgradePolicy:
         SupportType: STANDARD
 

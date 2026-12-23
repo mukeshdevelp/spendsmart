@@ -79,12 +79,12 @@ variable "eks_endpoint_public_access" {
   description = "Enable the public EKS API endpoint."
   type        = bool
 }
-/*
+
 variable "eks_public_access_cidrs" {
   description = "CIDR blocks allowed to reach the public EKS API endpoint."
-  type        = string
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
 }
-*/
 variable "eks_authentication_mode" {
   description = "EKS cluster authentication mode."
   type        = string

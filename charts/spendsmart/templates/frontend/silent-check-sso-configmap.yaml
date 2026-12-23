@@ -1,0 +1,18 @@
+{{- if and .Values.frontend.enabled .Values.frontend.keycloakSilentSsoPage }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spendsmart.frontend.fullname" . }}-silent-check-sso
+  labels:
+    {{- include "spendsmart.labels" . | nindent 4 }}
+data:
+  silent-check-sso.html: |
+    <!DOCTYPE html>
+    <html>
+    <body>
+    <script>
+      parent.postMessage(location.href, location.origin);
+    </script>
+    </body>
+    </html>
+{{- end }}

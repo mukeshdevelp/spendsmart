@@ -150,26 +150,31 @@ output "analytics_iam_policy_arn" {
 }
 
 output "postgres_host" {
-  description = "In-cluster PostgreSQL service name."
-  value       = module.postgres.host
+  description = "In-cluster PostgreSQL service DNS name after deploy-databases.sh."
+  value       = var.postgres_enabled ? "spendsmart-postgres-postgresql.${var.apps_namespace}.svc.cluster.local" : ""
 }
 
 output "clickhouse_host" {
-  description = "In-cluster ClickHouse service name."
-  value       = module.clickhouse.host
+  description = "In-cluster ClickHouse service DNS name after deploy-databases.sh."
+  value       = var.clickhouse_enabled ? "spendsmart-clickhouse.${var.apps_namespace}.svc.cluster.local" : ""
 }
 
 output "keycloak_url" {
-  description = "In-cluster Keycloak URL. Use as VITE_KEYCLOAK_URL from the cluster, or the NodePort via the ALB."
-  value       = module.keycloak.url
+  description = "In-cluster Keycloak URL for VITE_KEYCLOAK_URL after deploy-databases.sh."
+  value       = var.keycloak_enabled ? "http://spendsmart-keycloak.${var.apps_namespace}.svc.cluster.local:${var.keycloak_http_port}" : ""
 }
 
 output "keycloak_realm" {
   description = "CFT KeycloakRealm."
-  value       = module.keycloak.realm
+  value       = var.keycloak_realm
 }
 
 output "keycloak_client_id" {
   description = "CFT KeycloakClientId."
-  value       = module.keycloak.client_id
+  value       = var.keycloak_client_id
+}
+
+output "deploy_platform_command" {
+  description = "One-shot AWS infra plus in-cluster PostgreSQL, ClickHouse, and Keycloak."
+  value       = "./scripts/deploy-platform.sh"
 }

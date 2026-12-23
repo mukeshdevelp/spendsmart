@@ -60,7 +60,7 @@ module "eks" {
   eks_cluster_version         = var.eks_cluster_version
   eks_endpoint_private_access = var.eks_endpoint_private_access
   eks_endpoint_public_access  = var.eks_endpoint_public_access
-  # eks_public_access_cidrs                         = var.eks_public_access_cidrs
+  eks_public_access_cidrs     = var.eks_public_access_cidrs
   eks_authentication_mode                         = var.eks_authentication_mode
   eks_bootstrap_cluster_creator_admin_permissions = var.eks_bootstrap_cluster_creator_admin_permissions
   eks_assume_role_action                          = var.eks_assume_role_action
@@ -191,46 +191,37 @@ module "iam" {
   tags                          = var.tags
 }
 
-module "postgres" {
-  source = "./modules/postgres"
+# PostgreSQL, ClickHouse, Keycloak, and SpendSmart app Helm releases (Harbor images) run via
+# local-exec after EKS—see modules/platform-kubernetes and scripts/deploy-{databases,app}.sh.
+module "platform_kubernetes" {
+  source = "./modules/platform-kubernetes"
 
-  enabled                = var.postgres_enabled
-  namespace              = var.apps_namespace
-  database_name          = var.postgres_database_name
-  username               = var.postgres_username
-  port                   = var.postgres_port
+  enabled = var.deploy_kubernetes_workloads
+
+  repo_root              = path.root
+  aws_region             = var.aws_region
+  eks_cluster_name       = var.eks_cluster_name
+  apps_namespace         = var.apps_namespace
+  postgres_enabled       = var.postgres_enabled
+  clickhouse_enabled     = var.clickhouse_enabled
+  keycloak_enabled       = var.keycloak_enabled
+  postgres_username      = var.postgres_username
+  postgres_database_name = var.postgres_database_name
   keycloak_database_name = var.keycloak_database_name
+  keycloak_realm         = var.keycloak_realm
+  keycloak_client_id     = var.keycloak_client_id
+  postgres_password      = var.postgres_password
+  clickhouse_password    = var.clickhouse_password
+  keycloak_admin_password = var.keycloak_admin_password
+  harbor_dockerconfig_path = var.harbor_dockerconfig_path
+  helm_chart_branch        = var.helm_chart_branch
+  helm_release_name        = var.helm_release_name
+  backend_image_repository  = var.backend_image_repository
+  backend_image_tag         = var.backend_image_tag
+  frontend_image_repository = var.frontend_image_repository
+  frontend_image_tag        = var.frontend_image_tag
+  deploy_cloudsentry        = var.deploy_cloudsentry
+  engine_enabled            = var.engine_enabled
 
   depends_on = [module.eks]
-}
-
-module "clickhouse" {
-  source = "./modules/clickhouse"
-
-  enabled       = var.clickhouse_enabled
-  namespace     = var.apps_namespace
-  database_name = var.clickhouse_database_name
-  username      = var.clickhouse_username
-  http_port     = var.clickhouse_http_port
-  native_port   = var.clickhouse_native_port
-
-  depends_on = [module.eks, module.postgres]
-}
-
-module "keycloak" {
-  source = "./modules/keycloak"
-
-  enabled           = var.keycloak_enabled && var.postgres_enabled
-  namespace         = var.apps_namespace
-  admin_user        = var.keycloak_admin_user
-  http_port         = var.keycloak_http_port
-  postgres_host     = module.postgres.host
-  postgres_port     = module.postgres.port
-  postgres_username = module.postgres.username
-  postgres_password = module.postgres.password
-  postgres_database = var.keycloak_database_name
-  realm             = var.keycloak_realm
-  client_id         = var.keycloak_client_id
-
-  depends_on = [module.postgres]
 }

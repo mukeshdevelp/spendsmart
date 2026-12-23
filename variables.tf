@@ -165,17 +165,15 @@ variable "eks_endpoint_private_access" {
 }
 
 variable "eks_endpoint_public_access" {
-  description = "Enable the public EKS API endpoint."
+  description = "Enable the public EKS API endpoint so Terraform and Jenkins can reach the API from outside the VPC."
   type        = bool
 }
 
-
-/*
 variable "eks_public_access_cidrs" {
   description = "CIDR blocks allowed to reach the public EKS API endpoint."
-  type        = string
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
 }
-*/
 variable "eks_authentication_mode" {
   description = "EKS cluster authentication mode."
   type        = string
@@ -780,4 +778,79 @@ variable "keycloak_client_id" {
   description = "CFT KeycloakClientId."
   type        = string
   default     = "uniteconpro"
+}
+
+# EKS workloads (Helm): invoked from Terraform via modules/platform-kubernetes
+variable "deploy_kubernetes_workloads" {
+  description = "After EKS is ready, run scripts/deploy-databases.sh and scripts/deploy-app.sh via local-exec."
+  type        = bool
+  default     = true
+}
+
+variable "postgres_password" {
+  description = "PostgreSQL password for Bitnami chart and Keycloak external DB (keep in sync across applies)."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "clickhouse_password" {
+  description = "ClickHouse admin password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "keycloak_admin_password" {
+  description = "Keycloak admin console password."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "harbor_dockerconfig_path" {
+  description = "Path to Harbor docker config.json for imagePullSecret harbor-ldc-coe-regcred."
+  type        = string
+  default     = ""
+}
+
+variable "helm_chart_branch" {
+  type    = string
+  default = "feature/spendsmart-helm-chart"
+}
+
+variable "helm_release_name" {
+  type    = string
+  default = "spendsmart"
+}
+
+variable "backend_image_repository" {
+  type    = string
+  default = "harbor.ldc.opstree.dev/coe/uniteconpro-backend-prod"
+}
+
+variable "backend_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "frontend_image_repository" {
+  type    = string
+  default = "harbor.ldc.opstree.dev/coe/uniteconpro-frontend-prod"
+}
+
+variable "frontend_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "deploy_cloudsentry" {
+  description = "Enable cloudsentry subchart (requires extra app secrets)."
+  type        = bool
+  default     = false
+}
+
+variable "engine_enabled" {
+  type    = bool
+  default = false
 }

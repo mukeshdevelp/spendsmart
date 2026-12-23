@@ -43,7 +43,7 @@ bastion_allowed_ssh_cidrs = [
 
 bastion_egress_cidrs = "0.0.0.0/0"
 
-ec2_key_name = "spendsmart.pem"
+ec2_key_name = "spendsmart"
 
 bastion_instance_type    = "t3.micro"
 bastion_root_volume_size = 8
@@ -65,7 +65,8 @@ eks_cluster_name    = "spendsmart"
 eks_cluster_version = "1.36"
 
 eks_endpoint_private_access = true
-eks_endpoint_public_access  = false
+eks_endpoint_public_access  = true
+eks_public_access_cidrs     = ["0.0.0.0/0"]
 
 eks_authentication_mode = "API_AND_CONFIG_MAP"
 
@@ -248,4 +249,14 @@ keycloak_http_port       = 8080
 keycloak_database_name   = "keycloak"
 keycloak_realm           = "uniteconpro"
 keycloak_client_id       = "uniteconpro"
+
+# Helm on EKS (set passwords via environment TF_VAR_* or uncomment below; never commit real secrets)
+deploy_kubernetes_workloads  = true
+backend_image_repository     = "harbor.ldc.opstree.dev/coe/uniteconpro-backend-prod"
+backend_image_tag            = "latest"
+frontend_image_repository    = "harbor.ldc.opstree.dev/coe/uniteconpro-frontend-prod"
+frontend_image_tag           = "latest"
+deploy_cloudsentry           = false
+engine_enabled               = false
+# harbor_dockerconfig_path   = "/path/to/harbor-config.json"
 

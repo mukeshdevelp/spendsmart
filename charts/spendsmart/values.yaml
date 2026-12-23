@@ -1,0 +1,172 @@
+# Single values file — override public URL at deploy: PUBLIC_BASE_URL or terraform output alb_dns_name
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets:
+  - name: harbor-ldc-coe-regcred
+
+# Browser-reachable base URL (no trailing slash). Use ngrok HTTPS for login: ./scripts/ngrok-spendsmart.sh
+publicBaseUrl: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
+
+backend:
+  enabled: true
+  image:
+    repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-backend
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+  serviceAccount:
+    name: uniteconpro-backend
+  envFrom:
+    - secretRef:
+        name: encryption-key
+    - secretRef:
+        name: clickhouse
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 200m
+      memory: 512Mi
+  annotations: {}
+  probes:
+    liveness:
+      httpGet:
+        path: /api/v1/healthz
+        port: 8000
+      initialDelaySeconds: 15
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      httpGet:
+        path: /api/v1/readyz
+        port: 8000
+      initialDelaySeconds: 20
+      periodSeconds: 15
+      timeoutSeconds: 5
+      failureThreshold: 3
+
+engine:
+  enabled: false
+  schedule: "5 11,23 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  suspend: false
+  image:
+    repository: harbor.ldc.opstree.dev/coe/uniteconpro-engine-dev
+    tag: latest
+    pullPolicy: Always
+  serviceAccount:
+    name: uniteconpro-sa
+  command:
+    - python
+    - app.py
+  args:
+    - --mode
+    - refresh_days
+    - --cloud
+    - aws
+    - --service
+    - all
+    - --days
+    - "2"
+  envFrom:
+    - secretRef:
+        name: clickhouse-db
+    - secretRef:
+        name: encryption-key
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 1Gi
+
+frontend:
+  enabled: true
+  # keycloak-js expects this file for check-sso (image does not ship it).
+  keycloakSilentSsoPage: true
+  keycloakLoginFix: true
+  # Write env-config.js at start (image entrypoint only knows 5 VITE_* keys).
+  renderEnvConfig: true
+  image:
+    repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-frontend
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: NodePort
+    port: 80
+    targetPort: 80
+    nodePort: 30080
+  serviceAccount:
+    name: uniteconpro-frontend
+  configMap:
+    name: uniteconpro-frontend
+    data:
+      VITE_API_BASE_URL: ""
+      # Browser calls Cloud-Sentry via nginx /cloud-sentry/ → service /api/
+      VITE_CLOUD_SENTRY_API_BASE_URL: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com/cloud-sentry"
+      VITE_KEYCLOAK_CLIENT_ID: uniteconpro
+      VITE_KEYCLOAK_REALM: uniteconpro
+      # Same host as UI; nginx proxies /realms|resources to Keycloak (see nginx.proxyKeycloak).
+      VITE_KEYCLOAK_URL: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
+  nginx:
+    enabled: true
+    proxyApi: true
+    proxyCloudSentry: true
+    proxyKeycloak: true
+    keycloakUpstream: spendsmart-keycloak.spendsmart.svc.cluster.local:8080
+    configMap:
+      name: spendsmart-frontend-nginx
+    csp:
+      connectSrc:
+        - "'self'"
+        - "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
+        - "https://keycloak.opstree.dev"
+        - "https://cloud-sentry-api.opstree.dev"
+        - "wss:"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 50Mi
+    limits:
+      cpu: 200m
+      memory: 200Mi
+  annotations: {}
+
+# Enable when secrets exist: aws-access, base-url, gemini-key, postgres-config
+cloudsentry:
+  enabled: true
+  image:
+    repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/cloud-sentry
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 8000
+  serviceAccount:
+    name: cloud-sentry
+  envFrom:
+    - secretRef:
+        name: aws-access
+    - secretRef:
+        name: base-url
+    - secretRef:
+        name: gemini-key
+    - secretRef:
+        name: postgres-config
+  resources:
+    requests:
+      cpu: 100m
+      memory: 100Mi
+    limits:
+      cpu: 500m
+      memory: 500Mi
