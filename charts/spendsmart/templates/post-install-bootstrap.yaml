@@ -1,8 +1,12 @@
-{{- if and .Values.keycloak.enabled .Values.keycloakRealm.bootstrap }}
+{{/*
+  Single post-install / post-upgrade hook: ClickHouse app database + Keycloak realm.
+  Refer here for platform bootstrap logic (no separate shell scripts).
+*/}}
+{{- if .Values.postInstallBootstrap.enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+  name: {{ include "spendsmart.fullname" . }}-post-install-bootstrap
   labels:
     {{- include "spendsmart.labels" . | nindent 4 }}
   annotations:
@@ -13,6 +17,26 @@ data:
   bootstrap.sh: |
     #!/bin/sh
     set -eu
+
+    {{- if .Values.clickhouse.enabled }}
+    CH_BASE="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
+    i=0
+    while [ "$i" -lt 120 ]; do
+      if curl -sf -u "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}" \
+        "${CH_BASE}/?query=SELECT%201" >/dev/null 2>&1; then
+        break
+      fi
+      i=$((i + 1))
+      sleep 5
+    done
+    test "$i" -lt 120
+    curl -sf -u "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}" \
+      --data-binary "CREATE DATABASE IF NOT EXISTS ${CLICKHOUSE_DATABASE}" \
+      "${CH_BASE}/" >/dev/null
+    echo "ClickHouse database ${CLICKHOUSE_DATABASE} ensured"
+    {{- end }}
+
+    {{- if .Values.keycloak.enabled }}
     KC="http://{{ include "spendsmart.keycloak.host" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.keycloak.service.ports.http | default 8080 }}"
     ALB="{{ .Values.publicBaseUrl | trimSuffix "/" }}"
     REALM="{{ .Values.keycloakRealm.name }}"
@@ -21,30 +45,24 @@ data:
     DEMO_PASS="{{ .Values.keycloakRealm.demoPassword }}"
     ADMIN_PASS="${KEYCLOAK_ADMIN_PASSWORD:?}"
 
-    wait_kc() {
-      i=0
-      while [ "$i" -lt 120 ]; do
-        if curl -sf "${KC}/realms/master" >/dev/null 2>&1; then
-          return 0
-        fi
-        i=$((i + 1))
-        sleep 5
-      done
-      echo "Keycloak not ready" >&2
-      exit 1
-    }
-    wait_kc
+    i=0
+    while [ "$i" -lt 120 ]; do
+      if curl -sf "${KC}/realms/master" >/dev/null 2>&1; then
+        break
+      fi
+      i=$((i + 1))
+      sleep 5
+    done
+    test "$i" -lt 120
 
     TOKEN=$(curl -sS -X POST "${KC}/realms/master/protocol/openid-connect/token" \
       -d 'client_id=admin-cli' -d 'username=admin' -d "password=${ADMIN_PASS}" -d 'grant_type=password' \
       | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
     test -n "${TOKEN}"
 
-    CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${KC}/admin/realms" \
+    curl -sS -o /dev/null -X POST "${KC}/admin/realms" \
       -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
-      -d "{\"realm\":\"${REALM}\",\"enabled\":true,\"sslRequired\":\"none\"}")
-    echo "realm create: HTTP ${CODE} (409 OK if exists)"
-
+      -d "{\"realm\":\"${REALM}\",\"enabled\":true,\"sslRequired\":\"none\"}" || true
     curl -sS -X PUT "${KC}/admin/realms/${REALM}" \
       -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
       -d "{\"realm\":\"${REALM}\",\"enabled\":true,\"sslRequired\":\"none\"}" >/dev/null
@@ -63,27 +81,24 @@ data:
       -d "{\"clientId\":\"${CLIENT_ID}\",\"enabled\":true,\"publicClient\":true,\"directAccessGrantsEnabled\":true,\"standardFlowEnabled\":true,\"attributes\":{\"pkce.code.challenge.method\":\"S256\"},\"redirectUris\":[\"${ALB}/*\",\"${ALB}/login\",\"${ALB}/login/*\",\"${ALB}/silent-check-sso.html\",\"${ALB}/\"],\"webOrigins\":[\"${ALB}\",\"+\"]}"
 
     if [ -n "${DEMO_USER}" ]; then
-      UCODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${KC}/admin/realms/${REALM}/users" \
+      curl -sS -o /dev/null -X POST "${KC}/admin/realms/${REALM}/users" \
         -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
-        -d "{\"username\":\"${DEMO_USER}\",\"email\":\"${DEMO_USER}@local\",\"emailVerified\":true,\"enabled\":true}")
-      echo "demo user create: HTTP ${UCODE} (409 OK if exists)"
+        -d "{\"username\":\"${DEMO_USER}\",\"email\":\"${DEMO_USER}@local\",\"emailVerified\":true,\"enabled\":true}" || true
       UID=$(curl -sS "${KC}/admin/realms/${REALM}/users?username=${DEMO_USER}" -H "Authorization: Bearer ${TOKEN}" \
         | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
       if [ -n "${UID}" ]; then
-        curl -sS -X PUT "${KC}/admin/realms/${REALM}/users/${UID}" \
-          -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
-          -d "{\"email\":\"${DEMO_USER}@local\",\"emailVerified\":true,\"enabled\":true}" >/dev/null || true
         curl -sS -X PUT "${KC}/admin/realms/${REALM}/users/${UID}/reset-password" \
           -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
           -d "{\"type\":\"password\",\"value\":\"${DEMO_PASS}\",\"temporary\":false}" >/dev/null || true
       fi
     fi
     echo "Keycloak realm bootstrap complete"
+    {{- end }}
 ---
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+  name: {{ include "spendsmart.fullname" . }}-post-install-bootstrap
   labels:
     {{- include "spendsmart.labels" . | nindent 4 }}
   annotations:
@@ -98,20 +113,27 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: bootstrap
-          image: {{ .Values.keycloakRealm.bootstrapImage | quote }}
+          image: {{ .Values.postInstallBootstrap.image | quote }}
           command: ["/bin/sh", "/scripts/bootstrap.sh"]
+          envFrom:
+            {{- if .Values.clickhouse.enabled }}
+            - secretRef:
+                name: clickhouse
+            {{- end }}
           env:
+            {{- if .Values.keycloak.enabled }}
             - name: KEYCLOAK_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: {{ include "spendsmart.keycloak.secretName" . }}
                   key: admin-password
+            {{- end }}
           volumeMounts:
             - name: scripts
               mountPath: /scripts
       volumes:
         - name: scripts
           configMap:
-            name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+            name: {{ include "spendsmart.fullname" . }}-post-install-bootstrap
             defaultMode: 0555
 {{- end }}

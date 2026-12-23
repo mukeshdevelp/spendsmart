@@ -26,11 +26,15 @@ locals {
       }
     }
 
+    postInstallBootstrap = {
+      enabled = var.keycloak_enabled || var.clickhouse_enabled
+      image   = "curlimages/curl:8.5.0"
+    }
+
     keycloakRealm = {
-      bootstrap  = var.keycloak_enabled
-      name       = var.keycloak_realm
-      clientId   = var.keycloak_client_id
-      demoUser   = var.keycloak_demo_user
+      name         = var.keycloak_realm
+      clientId     = var.keycloak_client_id
+      demoUser     = var.keycloak_demo_user
       demoPassword = var.keycloak_demo_password
     }
 
@@ -62,6 +66,14 @@ locals {
         password = var.clickhouse_password
         database = var.clickhouse_database_name
       }
+      shards         = 1
+      replicaCount   = 1
+      keeper = {
+        enabled = false
+      }
+      zookeeper = {
+        enabled = false
+      }
       persistence = {
         storageClass = var.storage_class
       }
@@ -69,6 +81,7 @@ locals {
 
     keycloak = {
       enabled = var.keycloak_enabled
+      extraEnvVarsCM = "${var.helm_release_name}-keycloak-env"
       auth = {
         adminUser     = var.keycloak_admin_user
         adminPassword = var.keycloak_admin_password
@@ -76,15 +89,17 @@ locals {
       externalDatabase = {
         password = var.postgres_password
       }
-      extraEnvVars = [
-        { name = "KC_PROXY_HEADERS", value = "xforwarded" },
-        { name = "KC_HOSTNAME", value = local.public_hostname },
-        { name = "KC_HOSTNAME_URL", value = var.public_base_url },
-      ]
+      server = {
+        proxyHeaders        = "xforwarded"
+        httpEnabled         = true
+        hostnameStrict      = false
+        hostnameStrictHttps = startswith(var.public_base_url, "https://")
+      }
     }
 
     backend = {
-      enabled = true
+      enabled                   = true
+      waitForClickHouseDatabase = var.clickhouse_enabled
       image = {
         repository = var.backend_image_repository
         tag        = var.backend_image_tag
@@ -98,8 +113,14 @@ locals {
         tag        = var.frontend_image_tag
       }
       service = {
-        type       = "NodePort"
-        nodePort   = var.alb_target_port
+        type     = "NodePort"
+        nodePort = var.alb_target_port
+      }
+      configMap = {
+        data = {
+          VITE_KEYCLOAK_CLIENT_ID = var.keycloak_client_id
+          VITE_KEYCLOAK_REALM     = var.keycloak_realm
+        }
       }
     }
 
@@ -127,6 +148,8 @@ resource "kubernetes_namespace_v1" "apps" {
   metadata {
     name = var.apps_namespace
   }
+
+  depends_on = [time_sleep.wait_for_eks_nodes]
 }
 
 resource "kubernetes_annotations" "default_storage_class" {

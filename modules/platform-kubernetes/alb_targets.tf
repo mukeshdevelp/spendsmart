@@ -1,23 +1,9 @@
-data "aws_instances" "eks_nodes" {
-  count = var.enabled ? 1 : 0
+# Register each node group's ASG with the ALB target group — new instances auto-attach (single apply).
+resource "aws_autoscaling_attachment" "eks_frontend_nodeport" {
+  for_each = var.enabled ? var.eks_node_autoscaling_groups : {}
 
-  filter {
-    name   = "tag:eks:cluster-name"
-    values = [var.eks_cluster_name]
-  }
-
-  filter {
-    name   = "instance-state-name"
-    values = ["running"]
-  }
-}
-
-resource "aws_lb_target_group_attachment" "eks_frontend_nodeport" {
-  for_each = var.enabled ? toset(data.aws_instances.eks_nodes[0].ids) : toset([])
-
-  target_group_arn = var.alb_target_group_arn
-  target_id        = each.value
-  port             = var.alb_target_port
+  autoscaling_group_name = each.value
+  lb_target_group_arn    = var.alb_target_group_arn
 
   depends_on = [helm_release.spendsmart]
 }

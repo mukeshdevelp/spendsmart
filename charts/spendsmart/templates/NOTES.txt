@@ -2,4 +2,5 @@ SpendSmart release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
 
 UI (after Terraform registers ALB targets): {{ include "spendsmart.publicBaseUrl" . }}/
 
-Keycloak realm "{{ .Values.keycloakRealm.name }}" is bootstrapped by a post-install Job when keycloakRealm.bootstrap=true.
+Keycloak server + backend JWT env: templates/keycloak-config.yaml
+Post-install realm/client/demo user: templates/post-install-bootstrap.yaml

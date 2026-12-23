@@ -1,0 +1,34 @@
+{{/*
+  Keycloak server env (Bitnami extraEnvVarsCM) + backend JWT (KEYCLOAK_REALM_URL).
+  Realm / client / demo user: templates/post-install-bootstrap.yaml
+  Browser / keycloak-js: frontend ConfigMap + nginx /realms proxy
+*/}}
+{{- if .Values.keycloak.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spendsmart.keycloak.envConfigMapName" . }}
+  labels:
+    {{- include "spendsmart.labels" . | nindent 4 }}
+data:
+  KC_PROXY_HEADERS: {{ .Values.keycloak.server.proxyHeaders | quote }}
+  KC_HTTP_ENABLED: {{ .Values.keycloak.server.httpEnabled | toString | quote }}
+  KC_HOSTNAME_STRICT: {{ .Values.keycloak.server.hostnameStrict | toString | quote }}
+  KC_HOSTNAME_STRICT_HTTPS: {{ or .Values.keycloak.server.hostnameStrictHttps (hasPrefix "https://" (include "spendsmart.publicBaseUrl" .)) | toString | quote }}
+  KC_HOSTNAME: {{ include "spendsmart.keycloak.hostname" . | quote }}
+  KC_HOSTNAME_URL: {{ include "spendsmart.publicBaseUrl" . | quote }}
+  {{- range $k, $v := .Values.keycloak.server.extraEnv }}
+  {{ $k }}: {{ $v | quote }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spendsmart.keycloak.appConfigMapName" . }}
+  labels:
+    {{- include "spendsmart.labels" . | nindent 4 }}
+data:
+  KEYCLOAK_CLIENT_ID: {{ .Values.keycloakRealm.clientId | quote }}
+  KEYCLOAK_REALM_URL: {{ include "spendsmart.keycloak.realmUrlPublic" . | quote }}
+  KEYCLOAK_PUBLIC_REALM_URL: {{ include "spendsmart.keycloak.realmUrlPublic" . | quote }}
+{{- end }}

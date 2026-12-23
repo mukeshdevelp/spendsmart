@@ -27,5 +27,9 @@ locals {
   effective_clickhouse_password     = var.clickhouse_password != "" ? var.clickhouse_password : try(random_password.clickhouse[0].result, "")
   effective_keycloak_admin_password = var.keycloak_admin_password != "" ? var.keycloak_admin_password : try(random_password.keycloak_admin[0].result, "")
   effective_encryption_key          = var.encryption_key != "" ? var.encryption_key : try(random_password.encryption_key[0].result, "")
-  public_base_url                   = "http://${module.eks.alb_dns_name}"
+  public_base_url = (
+    var.public_base_url != ""
+    ? trim(var.public_base_url, "/")
+    : "http://${module.eks.alb_dns_name}"
+  )
 }

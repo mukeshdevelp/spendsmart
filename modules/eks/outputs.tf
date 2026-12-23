@@ -28,6 +28,13 @@ output "eks_node_group_names" {
   value       = [for ng in aws_eks_node_group.this : ng.node_group_name]
 }
 
+output "eks_node_autoscaling_groups" {
+  description = "Map of node-group key -> Auto Scaling group name (static keys for Terraform for_each)."
+  value = {
+    for k, ng in aws_eks_node_group.this : k => try(ng.resources[0].autoscaling_groups[0].name, "")
+  }
+}
+
 output "alb_security_group_id" {
   value = aws_security_group.alb.id
 }

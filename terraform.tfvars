@@ -250,6 +250,9 @@ keycloak_database_name   = "keycloak"
 keycloak_realm           = "uniteconpro"
 keycloak_client_id       = "uniteconpro"
 
+# Public UI URL — ngrok HTTPS (run scripts/ngrok-spendsmart.sh → ALB). Empty = ALB HTTP only.
+public_base_url = "https://unmammalian-supplicatingly-yer.ngrok-free.dev"
+
 # Helm on EKS (umbrella chart charts/spendsmart; passwords auto-generated when empty — set TF_VAR_* to pin)
 deploy_kubernetes_workloads = true
 use_ecr_images              = true
@@ -258,10 +261,12 @@ backend_image_repository    = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spen
 backend_image_tag           = "latest"
 frontend_image_repository   = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-frontend"
 frontend_image_tag          = "latest"
-deploy_cloudsentry          = true
-create_cloudsentry_secrets  = false
-engine_enabled              = false
-# create_cloudsentry_secrets = true
-# gemini_api_key / cloudsentry_aws_* via TF_VAR_* (sensitive)
-# harbor_dockerconfig_path = "/path/to/harbor-config.json"  # when use_ecr_images = false
+deploy_cloudsentry         = true
+create_cloudsentry_secrets = true
+engine_enabled           = true
+engine_image_repository  = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-engine"
+engine_image_tag         = "latest"
+cloudsentry_image_repository = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/cloud-sentry"
+cloudsentry_image_tag        = "latest"
+# Cloud-Sentry: TF_VAR_gemini_api_key, TF_VAR_cloudsentry_aws_access_key_id, TF_VAR_cloudsentry_aws_secret_access_key in ~/.bashrc
 

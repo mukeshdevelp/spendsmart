@@ -40,6 +40,18 @@ variable "alb_target_port" {
   type = number
 }
 
+variable "eks_node_autoscaling_groups" {
+  description = "Node-group key -> ASG name (from module.eks; keys must be known at plan time)."
+  type        = map(string)
+  default     = {}
+}
+
+variable "eks_node_schedule_wait_seconds" {
+  description = "Pause after EKS node groups are ACTIVE before installing Helm workloads."
+  type        = number
+  default     = 180
+}
+
 variable "use_ecr_images" {
   type    = bool
   default = true

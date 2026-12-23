@@ -165,8 +165,13 @@ output "keycloak_url" {
 }
 
 output "public_base_url" {
-  description = "Browser URL for the SpendSmart UI (ALB HTTP)."
+  description = "Browser URL for the SpendSmart UI (public_base_url or ALB HTTP)."
   value       = local.public_base_url
+}
+
+output "alb_http_url" {
+  description = "Direct ALB URL (ngrok tunnel target)."
+  value       = "http://${module.eks.alb_dns_name}"
 }
 
 output "keycloak_realm" {

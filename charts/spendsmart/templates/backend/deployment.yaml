@@ -17,13 +17,42 @@ spec:
         {{- include "spendsmart.labels" . | nindent 8 }}
         app: {{ include "spendsmart.backend.fullname" . }}
       annotations:
-        {{- toYaml .Values.backend.annotations | nindent 8 }}
+        {{- if .Values.clickhouse.enabled }}
+        spendsmart.io/ensure-clickhouse-db: {{ .Values.clickhouse.auth.database | quote }}
+        {{- end }}
+        {{- with .Values.backend.annotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ .Values.backend.serviceAccount.name }}
 
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+      {{- if and .Values.clickhouse.enabled .Values.backend.waitForClickHouseDatabase }}
+      initContainers:
+        - name: ensure-clickhouse-database
+          image: {{ .Values.backend.bootstrapImage | default .Values.postInstallBootstrap.image | quote }}
+          envFrom:
+            - secretRef:
+                name: clickhouse
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              set -eu
+              base="http://${CLICKHOUSE_HOST}:${CLICKHOUSE_PORT}"
+              until curl -sf -u "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}" \
+                "${base}/?query=SELECT%201" >/dev/null; do
+                echo "waiting for ClickHouse HTTP..."
+                sleep 5
+              done
+              curl -sf -u "${CLICKHOUSE_USER}:${CLICKHOUSE_PASSWORD}" \
+                --data-binary "CREATE DATABASE IF NOT EXISTS {{ .Values.clickhouse.auth.database }}" \
+                "${base}/" >/dev/null
+              echo "ClickHouse database {{ .Values.clickhouse.auth.database }} ready"
       {{- end }}
 
       containers:
@@ -38,6 +67,10 @@ spec:
 
           envFrom:
             {{- toYaml .Values.backend.envFrom | nindent 12 }}
+            {{- if .Values.keycloak.enabled }}
+            - configMapRef:
+                name: {{ include "spendsmart.keycloak.appConfigMapName" . }}
+            {{- end }}
 
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}

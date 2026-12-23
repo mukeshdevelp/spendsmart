@@ -781,6 +781,12 @@ variable "keycloak_client_id" {
 }
 
 # EKS workloads: umbrella Helm chart via modules/platform-kubernetes (helm + kubernetes providers).
+variable "public_base_url" {
+  description = "Browser-facing URL (no trailing slash). Use HTTPS ngrok URL for Keycloak PKCE; empty = http://<alb_dns_name>."
+  type        = string
+  default     = ""
+}
+
 variable "deploy_kubernetes_workloads" {
   description = "After EKS is ready, install charts/spendsmart (data stores, Keycloak, app) and register ALB targets."
   type        = bool
@@ -791,6 +797,12 @@ variable "kubernetes_storage_class" {
   description = "StorageClass for Bitnami PVCs (EKS default is often gp2)."
   type        = string
   default     = "gp2"
+}
+
+variable "eks_node_schedule_wait_seconds" {
+  description = "Seconds to wait after EKS node groups are ACTIVE before Helm installs (one-shot apply)."
+  type        = number
+  default     = 180
 }
 
 variable "use_ecr_images" {
@@ -831,11 +843,6 @@ variable "harbor_dockerconfig_path" {
   description = "Path to Harbor docker config.json for imagePullSecret harbor-ldc-coe-regcred."
   type        = string
   default     = ""
-}
-
-variable "helm_chart_branch" {
-  type    = string
-  default = "feature/spendsmart-helm-chart"
 }
 
 variable "helm_release_name" {

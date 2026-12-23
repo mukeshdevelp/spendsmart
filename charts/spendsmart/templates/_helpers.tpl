@@ -102,6 +102,22 @@ Engine name.
 {{- end }}
 
 {{- define "spendsmart.keycloak.hostname" -}}
-{{- $u := include "spendsmart.publicBaseUrl" . }}
-{{- $u | regexReplaceAll "^https?://" "" | regexReplaceAll "/.*$" "" }}
+{{- $u := include "spendsmart.publicBaseUrl" . | trimPrefix "https://" | trimPrefix "http://" }}
+{{- (splitList "/" $u | first) }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.envConfigMapName" -}}
+{{- printf "%s-keycloak-env" .Release.Name }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.appConfigMapName" -}}
+{{- printf "%s-keycloak-app" .Release.Name }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.realmUrlPublic" -}}
+{{- printf "%s/realms/%s" (include "spendsmart.publicBaseUrl" .) .Values.keycloakRealm.name }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.realmUrlInternal" -}}
+{{- printf "http://%s.%s.svc.cluster.local:%v/realms/%s" (include "spendsmart.keycloak.host" .) .Release.Namespace (.Values.keycloak.service.ports.http | default 8080) .Values.keycloakRealm.name }}
 {{- end }}

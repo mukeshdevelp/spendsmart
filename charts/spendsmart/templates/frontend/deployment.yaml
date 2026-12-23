@@ -38,17 +38,27 @@ spec:
               cat > /usr/share/nginx/html/env-config.js <<'EOF'
               (function (window) {
                 window._env_ = {
-                  VITE_API_BASE_URL: {{ .Values.frontend.configMap.data.VITE_API_BASE_URL | quote }},
-                  VITE_KEYCLOAK_URL: {{ default .Values.frontend.configMap.data.VITE_KEYCLOAK_URL .Values.publicBaseUrl | quote }},
-                  VITE_KEYCLOAK_REALM: {{ .Values.frontend.configMap.data.VITE_KEYCLOAK_REALM | quote }},
-                  VITE_KEYCLOAK_CLIENT_ID: {{ .Values.frontend.configMap.data.VITE_KEYCLOAK_CLIENT_ID | quote }},
-                  VITE_CLOUD_SENTRY_API_BASE_URL: {{ .Values.frontend.configMap.data.VITE_CLOUD_SENTRY_API_BASE_URL | quote }}
+                  VITE_API_BASE_URL: {{ .Values.frontend.configMap.data.VITE_API_BASE_URL | default "" | quote }},
+                  VITE_KEYCLOAK_URL: {{ include "spendsmart.publicBaseUrl" . | quote }},
+                  VITE_KEYCLOAK_REALM: {{ .Values.keycloakRealm.name | quote }},
+                  VITE_KEYCLOAK_CLIENT_ID: {{ .Values.keycloakRealm.clientId | quote }},
+                  VITE_CLOUD_SENTRY_API_BASE_URL: {{ printf "%s/cloud-sentry" (include "spendsmart.publicBaseUrl" .) | quote }}
                 };
               })(this);
               EOF
               if ! grep -q 'keycloak-login-fix.js' /usr/share/nginx/html/index.html; then
                 sed -i 's|<script src="/env-config.js"></script>|<script src="/env-config.js"></script>\n    <script src="/keycloak-login-fix.js"></script>|' /usr/share/nginx/html/index.html
               fi
+              # OIDC: redirect URI follows browser origin (ngrok HTTPS or ALB HTTP); sync React auth after callback.
+              for js in /usr/share/nginx/html/assets/index-*.js; do
+                [ -f "$js" ] || continue
+                sed -i \
+                  -e 's|It.init({onLoad:"check-sso",checkLoginIframe:!1})|It.init({onLoad:"check-sso",checkLoginIframe:!1,silentCheckSsoRedirectUri:window.location.origin+"/silent-check-sso.html",redirectUri:window.location.origin+"/login"})|' \
+                  -e 's|It.init({onLoad:"check-sso",pkceMethod:"S256"})|It.init({onLoad:"check-sso",pkceMethod:"S256",checkLoginIframe:!1,silentCheckSsoRedirectUri:window.location.origin+"/silent-check-sso.html",redirectUri:window.location.origin+"/login"})|' \
+                  -e 's|It.init({onLoad:"login-required",pkceMethod:"S256",checkLoginIframe:!1,redirectUri:window.location.origin+"/login"})|It.init({onLoad:"check-sso",pkceMethod:"S256",checkLoginIframe:!1,silentCheckSsoRedirectUri:window.location.origin+"/silent-check-sso.html",redirectUri:window.location.origin+"/login"})|' \
+                  "$js"
+                sed -i 's|j.useEffect(()=>{It.onTokenExpired=()=>{It.updateToken(60).catch(()=>{je.error("Failed to refresh token"),o(!1)})}},\[\]);|j.useEffect(()=>{It.onAuthSuccess=()=>o(!0),It.onAuthError=()=>o(!1),It.onTokenExpired=()=>{It.updateToken(60).catch(()=>{je.error("Failed to refresh token"),o(!1)})}},[]);|' "$js"
+              done
               exec nginx -g 'daemon off;'
           {{- end }}
 

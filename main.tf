@@ -207,6 +207,8 @@ module "platform_kubernetes" {
   public_base_url       = local.public_base_url
   alb_target_group_arn  = module.eks.alb_target_group_arn
   alb_target_port       = var.alb_target_port
+  eks_node_autoscaling_groups     = module.eks.eks_node_autoscaling_groups
+  eks_node_schedule_wait_seconds  = var.eks_node_schedule_wait_seconds
 
   use_ecr_images = var.use_ecr_images
 

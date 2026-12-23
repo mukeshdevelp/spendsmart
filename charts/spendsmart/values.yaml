@@ -18,9 +18,12 @@ secrets:
     awsRegion: us-east-1
     uniteconproApiKey: ""
 
+# Post-install Job: ClickHouse DB + Keycloak realm (see templates/post-install-bootstrap.yaml).
+postInstallBootstrap:
+  enabled: true
+  image: curlimages/curl:8.5.0
+
 keycloakRealm:
-  bootstrap: true
-  bootstrapImage: curlimages/curl:8.5.0
   name: uniteconpro
   clientId: uniteconpro
   demoUser: demo
@@ -59,14 +62,25 @@ clickhouse:
   replicaCount: 1
   keeper:
     enabled: false
+  zookeeper:
+    enabled: false
   persistence:
     storageClass: gp2
   image:
     repository: bitnamilegacy/clickhouse
+  initdbScripts:
+    01-create-app-database.sql: |
+      CREATE DATABASE IF NOT EXISTS spendsmart;
 
 keycloak:
   enabled: true
   fullnameOverride: spendsmart-keycloak
+  # Bitnami: load KC_* from parent chart ConfigMap (templates/keycloak-config.yaml).
+  # Must match {{ .Release.Name }}-keycloak-env (Terraform sets from helm_release_name).
+  extraEnvVarsCM: spendsmart-keycloak-env
+  production: false
+  proxy: edge
+  httpRelativePath: /
   auth:
     adminUser: admin
     adminPassword: ""
@@ -84,13 +98,12 @@ keycloak:
       http: 8080
   image:
     repository: bitnamilegacy/keycloak
-  extraEnvVars:
-    - name: KC_PROXY_HEADERS
-      value: xforwarded
-    - name: KC_HOSTNAME
-      value: ""
-    - name: KC_HOSTNAME_URL
-      value: ""
+  server:
+    proxyHeaders: xforwarded
+    httpEnabled: true
+    hostnameStrict: false
+    hostnameStrictHttps: false
+    extraEnv: {}
 
 backend:
   enabled: true
@@ -104,11 +117,16 @@ backend:
     targetPort: 8000
   serviceAccount:
     name: uniteconpro-backend
+  # Bitnami ClickHouse does not always create auth.database on upgrade; initContainer creates it before app starts.
+  waitForClickHouseDatabase: true
+  bootstrapImage: curlimages/curl:8.5.0
   envFrom:
     - secretRef:
         name: encryption-key
     - secretRef:
         name: clickhouse
+    - secretRef:
+        name: postgres-config
   resources:
     requests:
       cpu: 100m
