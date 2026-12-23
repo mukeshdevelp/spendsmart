@@ -191,37 +191,62 @@ module "iam" {
   tags                          = var.tags
 }
 
-# PostgreSQL, ClickHouse, Keycloak, and SpendSmart app Helm releases (Harbor images) run via
-# local-exec after EKS—see modules/platform-kubernetes and scripts/deploy-{databases,app}.sh.
+# Umbrella Helm chart (PostgreSQL, ClickHouse, Keycloak, app) + ALB → NodePort registration.
 module "platform_kubernetes" {
   source = "./modules/platform-kubernetes"
 
   enabled = var.deploy_kubernetes_workloads
 
-  repo_root              = path.root
-  aws_region             = var.aws_region
-  eks_cluster_name       = var.eks_cluster_name
-  apps_namespace         = var.apps_namespace
+  repo_root    = path.root
+  chart_path   = "${path.root}/charts/spendsmart"
+  aws_region   = var.aws_region
+  eks_cluster_name = var.eks_cluster_name
+  apps_namespace   = var.apps_namespace
+  storage_class    = var.kubernetes_storage_class
+
+  public_base_url       = local.public_base_url
+  alb_target_group_arn  = module.eks.alb_target_group_arn
+  alb_target_port       = var.alb_target_port
+
+  use_ecr_images = var.use_ecr_images
+
   postgres_enabled       = var.postgres_enabled
   clickhouse_enabled     = var.clickhouse_enabled
   keycloak_enabled       = var.keycloak_enabled
   postgres_username      = var.postgres_username
   postgres_database_name = var.postgres_database_name
+  clickhouse_username    = var.clickhouse_username
+  clickhouse_database_name = var.clickhouse_database_name
   keycloak_database_name = var.keycloak_database_name
   keycloak_realm         = var.keycloak_realm
   keycloak_client_id     = var.keycloak_client_id
-  postgres_password      = var.postgres_password
-  clickhouse_password    = var.clickhouse_password
-  keycloak_admin_password = var.keycloak_admin_password
+  keycloak_admin_user    = var.keycloak_admin_user
+
+  postgres_password           = local.effective_postgres_password
+  clickhouse_password         = local.effective_clickhouse_password
+  keycloak_admin_password     = local.effective_keycloak_admin_password
+  encryption_key              = local.effective_encryption_key
+
   harbor_dockerconfig_path = var.harbor_dockerconfig_path
-  helm_chart_branch        = var.helm_chart_branch
   helm_release_name        = var.helm_release_name
+
   backend_image_repository  = var.backend_image_repository
   backend_image_tag         = var.backend_image_tag
   frontend_image_repository = var.frontend_image_repository
   frontend_image_tag        = var.frontend_image_tag
-  deploy_cloudsentry        = var.deploy_cloudsentry
-  engine_enabled            = var.engine_enabled
+  engine_image_repository   = var.engine_image_repository
+  engine_image_tag          = var.engine_image_tag
+  cloudsentry_image_repository = var.cloudsentry_image_repository
+  cloudsentry_image_tag        = var.cloudsentry_image_tag
+
+  deploy_cloudsentry         = var.deploy_cloudsentry
+  create_cloudsentry_secrets = var.create_cloudsentry_secrets
+  engine_enabled             = var.engine_enabled
+
+  gemini_api_key        = var.gemini_api_key
+  aws_access_key_id     = var.cloudsentry_aws_access_key_id
+  aws_secret_access_key = var.cloudsentry_aws_secret_access_key
+  uniteconpro_api_key   = var.uniteconpro_api_key
 
   depends_on = [module.eks]
 }

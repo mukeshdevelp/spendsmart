@@ -1,0 +1,12 @@
+dependencies:
+- name: postgresql
+  repository: https://charts.bitnami.com/bitnami
+  version: 16.2.5
+- name: clickhouse
+  repository: https://charts.bitnami.com/bitnami
+  version: 8.0.5
+- name: keycloak
+  repository: https://charts.bitnami.com/bitnami
+  version: 24.4.13
+digest: sha256:07592c575791fbd09491a59a621dffaadd8c90e39d515ded14aa8af323ffb090
+generated: "2026-12-23T21:55:20.061434952+05:30"

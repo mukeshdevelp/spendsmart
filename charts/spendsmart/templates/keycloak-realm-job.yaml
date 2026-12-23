@@ -1,0 +1,117 @@
+{{- if and .Values.keycloak.enabled .Values.keycloakRealm.bootstrap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+  labels:
+    {{- include "spendsmart.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "-1"
+    helm.sh/hook-delete-policy: before-hook-creation
+data:
+  bootstrap.sh: |
+    #!/bin/sh
+    set -eu
+    KC="http://{{ include "spendsmart.keycloak.host" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.keycloak.service.ports.http | default 8080 }}"
+    ALB="{{ .Values.publicBaseUrl | trimSuffix "/" }}"
+    REALM="{{ .Values.keycloakRealm.name }}"
+    CLIENT_ID="{{ .Values.keycloakRealm.clientId }}"
+    DEMO_USER="{{ .Values.keycloakRealm.demoUser }}"
+    DEMO_PASS="{{ .Values.keycloakRealm.demoPassword }}"
+    ADMIN_PASS="${KEYCLOAK_ADMIN_PASSWORD:?}"
+
+    wait_kc() {
+      i=0
+      while [ "$i" -lt 120 ]; do
+        if curl -sf "${KC}/realms/master" >/dev/null 2>&1; then
+          return 0
+        fi
+        i=$((i + 1))
+        sleep 5
+      done
+      echo "Keycloak not ready" >&2
+      exit 1
+    }
+    wait_kc
+
+    TOKEN=$(curl -sS -X POST "${KC}/realms/master/protocol/openid-connect/token" \
+      -d 'client_id=admin-cli' -d 'username=admin' -d "password=${ADMIN_PASS}" -d 'grant_type=password' \
+      | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
+    test -n "${TOKEN}"
+
+    CODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${KC}/admin/realms" \
+      -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+      -d "{\"realm\":\"${REALM}\",\"enabled\":true,\"sslRequired\":\"none\"}")
+    echo "realm create: HTTP ${CODE} (409 OK if exists)"
+
+    curl -sS -X PUT "${KC}/admin/realms/${REALM}" \
+      -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+      -d "{\"realm\":\"${REALM}\",\"enabled\":true,\"sslRequired\":\"none\"}" >/dev/null
+
+    CLIENT_JSON=$(curl -sS "${KC}/admin/realms/${REALM}/clients?clientId=${CLIENT_ID}" -H "Authorization: Bearer ${TOKEN}")
+    CID=$(echo "${CLIENT_JSON}" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
+    if [ -z "${CID}" ]; then
+      curl -sS -X POST "${KC}/admin/realms/${REALM}/clients" \
+        -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+        -d "{\"clientId\":\"${CLIENT_ID}\",\"enabled\":true,\"publicClient\":true,\"directAccessGrantsEnabled\":true,\"standardFlowEnabled\":true,\"attributes\":{\"pkce.code.challenge.method\":\"S256\"},\"redirectUris\":[\"${ALB}/*\",\"${ALB}/login\",\"${ALB}/login/*\",\"${ALB}/silent-check-sso.html\",\"${ALB}/\"],\"webOrigins\":[\"${ALB}\",\"+\"]}"
+      CLIENT_JSON=$(curl -sS "${KC}/admin/realms/${REALM}/clients?clientId=${CLIENT_ID}" -H "Authorization: Bearer ${TOKEN}")
+      CID=$(echo "${CLIENT_JSON}" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
+    fi
+    curl -sS -X PUT "${KC}/admin/realms/${REALM}/clients/${CID}" \
+      -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+      -d "{\"clientId\":\"${CLIENT_ID}\",\"enabled\":true,\"publicClient\":true,\"directAccessGrantsEnabled\":true,\"standardFlowEnabled\":true,\"attributes\":{\"pkce.code.challenge.method\":\"S256\"},\"redirectUris\":[\"${ALB}/*\",\"${ALB}/login\",\"${ALB}/login/*\",\"${ALB}/silent-check-sso.html\",\"${ALB}/\"],\"webOrigins\":[\"${ALB}\",\"+\"]}"
+
+    if [ -n "${DEMO_USER}" ]; then
+      UCODE=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "${KC}/admin/realms/${REALM}/users" \
+        -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+        -d "{\"username\":\"${DEMO_USER}\",\"email\":\"${DEMO_USER}@local\",\"emailVerified\":true,\"enabled\":true}")
+      echo "demo user create: HTTP ${UCODE} (409 OK if exists)"
+      UID=$(curl -sS "${KC}/admin/realms/${REALM}/users?username=${DEMO_USER}" -H "Authorization: Bearer ${TOKEN}" \
+        | sed -n 's/.*"id":"\([^"]*\)".*/\1/p' | head -1)
+      if [ -n "${UID}" ]; then
+        curl -sS -X PUT "${KC}/admin/realms/${REALM}/users/${UID}" \
+          -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+          -d "{\"email\":\"${DEMO_USER}@local\",\"emailVerified\":true,\"enabled\":true}" >/dev/null || true
+        curl -sS -X PUT "${KC}/admin/realms/${REALM}/users/${UID}/reset-password" \
+          -H "Authorization: Bearer ${TOKEN}" -H 'Content-Type: application/json' \
+          -d "{\"type\":\"password\",\"value\":\"${DEMO_PASS}\",\"temporary\":false}" >/dev/null || true
+      fi
+    fi
+    echo "Keycloak realm bootstrap complete"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+  labels:
+    {{- include "spendsmart.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: bootstrap
+          image: {{ .Values.keycloakRealm.bootstrapImage | quote }}
+          command: ["/bin/sh", "/scripts/bootstrap.sh"]
+          env:
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "spendsmart.keycloak.secretName" . }}
+                  key: admin-password
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: scripts
+          configMap:
+            name: {{ include "spendsmart.fullname" . }}-keycloak-realm-bootstrap
+            defaultMode: 0555
+{{- end }}

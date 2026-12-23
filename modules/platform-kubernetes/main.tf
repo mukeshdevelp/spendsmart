@@ -1,62 +1,183 @@
-terraform {
-  required_providers {
-    aws = {
-      source = "hashicorp/aws"
+locals {
+  public_hostname = regex("^([^/]+)", trimprefix(trimprefix(var.public_base_url, "https://"), "http://"))[0]
+
+  harbor_pull_secret_json = (
+    var.use_ecr_images || var.harbor_dockerconfig_path == "" || !fileexists(var.harbor_dockerconfig_path)
+    ? null
+    : file(var.harbor_dockerconfig_path)
+  )
+
+  helm_values = {
+    publicBaseUrl = var.public_base_url
+    imagePullSecrets = var.use_ecr_images ? [] : [
+      { name = "harbor-ldc-coe-regcred" }
+    ]
+
+    secrets = {
+      create        = true
+      encryptionKey = var.encryption_key
+      cloudsentry = {
+        create              = var.deploy_cloudsentry && var.create_cloudsentry_secrets
+        geminiApiKey        = var.gemini_api_key
+        awsAccessKeyId      = var.aws_access_key_id
+        awsSecretAccessKey  = var.aws_secret_access_key
+        awsRegion           = var.aws_region
+        uniteconproApiKey   = var.uniteconpro_api_key
+      }
+    }
+
+    keycloakRealm = {
+      bootstrap  = var.keycloak_enabled
+      name       = var.keycloak_realm
+      clientId   = var.keycloak_client_id
+      demoUser   = var.keycloak_demo_user
+      demoPassword = var.keycloak_demo_password
+    }
+
+    global = {
+      storageClass = var.storage_class
+      security = {
+        allowInsecureImages = true
+      }
+    }
+
+    postgresql = {
+      enabled = var.postgres_enabled
+      auth = {
+        username = var.postgres_username
+        password = var.postgres_password
+        database = var.postgres_database_name
+      }
+      primary = {
+        persistence = {
+          storageClass = var.storage_class
+        }
+      }
+    }
+
+    clickhouse = {
+      enabled = var.clickhouse_enabled
+      auth = {
+        username = var.clickhouse_username
+        password = var.clickhouse_password
+        database = var.clickhouse_database_name
+      }
+      persistence = {
+        storageClass = var.storage_class
+      }
+    }
+
+    keycloak = {
+      enabled = var.keycloak_enabled
+      auth = {
+        adminUser     = var.keycloak_admin_user
+        adminPassword = var.keycloak_admin_password
+      }
+      externalDatabase = {
+        password = var.postgres_password
+      }
+      extraEnvVars = [
+        { name = "KC_PROXY_HEADERS", value = "xforwarded" },
+        { name = "KC_HOSTNAME", value = local.public_hostname },
+        { name = "KC_HOSTNAME_URL", value = var.public_base_url },
+      ]
+    }
+
+    backend = {
+      enabled = true
+      image = {
+        repository = var.backend_image_repository
+        tag        = var.backend_image_tag
+      }
+    }
+
+    frontend = {
+      enabled = true
+      image = {
+        repository = var.frontend_image_repository
+        tag        = var.frontend_image_tag
+      }
+      service = {
+        type       = "NodePort"
+        nodePort   = var.alb_target_port
+      }
+    }
+
+    engine = {
+      enabled = var.engine_enabled
+      image = {
+        repository = var.engine_image_repository
+        tag        = var.engine_image_tag
+      }
+    }
+
+    cloudsentry = {
+      enabled = var.deploy_cloudsentry
+      image = {
+        repository = var.cloudsentry_image_repository
+        tag        = var.cloudsentry_image_tag
+      }
     }
   }
 }
 
-resource "terraform_data" "kubernetes_workloads" {
+resource "kubernetes_namespace_v1" "apps" {
   count = var.enabled ? 1 : 0
 
-  triggers_replace = {
-    bundle = nonsensitive(sha256(jsonencode({
-      postgres_enabled   = var.postgres_enabled
-      clickhouse_enabled = var.clickhouse_enabled
-      keycloak_enabled   = var.keycloak_enabled
-      backend_image      = "${var.backend_image_repository}:${var.backend_image_tag}"
-      frontend_image     = "${var.frontend_image_repository}:${var.frontend_image_tag}"
-      harbor_config      = var.harbor_dockerconfig_path != "" && fileexists(var.harbor_dockerconfig_path) ? filesha256(var.harbor_dockerconfig_path) : "none"
-      chart_branch       = var.helm_chart_branch
-      deploy_cloudsentry = var.deploy_cloudsentry
-      engine_enabled     = var.engine_enabled
-    })))
+  metadata {
+    name = var.apps_namespace
+  }
+}
+
+resource "kubernetes_annotations" "default_storage_class" {
+  count = var.enabled ? 1 : 0
+
+  api_version = "storage.k8s.io/v1"
+  kind        = "StorageClass"
+  force       = true
+
+  metadata {
+    name = var.storage_class
   }
 
-  provisioner "local-exec" {
-    when        = create
-    interpreter = ["/bin/bash", "-c"]
-    command     = <<-EOT
-      set -Eeuo pipefail
-      export AWS_REGION='${var.aws_region}'
-      export EKS_CLUSTER_NAME='${var.eks_cluster_name}'
-      export NAMESPACE='${var.apps_namespace}'
-      export POSTGRES_USERNAME='${var.postgres_username}'
-      export POSTGRES_DATABASE='${var.postgres_database_name}'
-      export KEYCLOAK_DATABASE='${var.keycloak_database_name}'
-      export DEPLOY_POSTGRES='${var.postgres_enabled}'
-      export DEPLOY_CLICKHOUSE='${var.clickhouse_enabled}'
-      export DEPLOY_KEYCLOAK='${var.keycloak_enabled}'
-      export BACKEND_IMAGE_REPOSITORY='${var.backend_image_repository}'
-      export BACKEND_IMAGE_TAG='${var.backend_image_tag}'
-      export FRONTEND_IMAGE_REPOSITORY='${var.frontend_image_repository}'
-      export FRONTEND_IMAGE_TAG='${var.frontend_image_tag}'
-      export DEPLOY_CLOUDSENTRY='${var.deploy_cloudsentry}'
-      export ENGINE_ENABLED='${var.engine_enabled}'
-      export VITE_KEYCLOAK_REALM='${var.keycloak_realm}'
-      export VITE_KEYCLOAK_CLIENT_ID='${var.keycloak_client_id}'
-      export VITE_KEYCLOAK_URL='http://spendsmart-keycloak.${var.apps_namespace}.svc.cluster.local:8080'
-      export CHART_BRANCH='${var.helm_chart_branch}'
-      export HELM_RELEASE='${var.helm_release_name}'
-      ${var.harbor_dockerconfig_path != "" ? "export HARBOR_DOCKERCONFIG_PATH='${var.harbor_dockerconfig_path}'" : ""}
-      '${var.repo_root}/scripts/deploy-databases.sh'
-      '${var.repo_root}/scripts/deploy-app.sh'
-    EOT
-
-    environment = {
-      POSTGRES_PASSWORD       = var.postgres_password
-      CLICKHOUSE_PASSWORD     = var.clickhouse_password
-      KEYCLOAK_ADMIN_PASSWORD = var.keycloak_admin_password
-    }
+  annotations = {
+    "storageclass.kubernetes.io/is-default-class" = "true"
   }
+}
+
+resource "kubernetes_secret_v1" "harbor_pull" {
+  count = var.enabled && !var.use_ecr_images && local.harbor_pull_secret_json != null ? 1 : 0
+
+  metadata {
+    name      = "harbor-ldc-coe-regcred"
+    namespace = var.apps_namespace
+  }
+
+  type = "kubernetes.io/dockerconfigjson"
+
+  data = {
+    ".dockerconfigjson" = local.harbor_pull_secret_json
+  }
+
+  depends_on = [kubernetes_namespace_v1.apps]
+}
+
+resource "helm_release" "spendsmart" {
+  count = var.enabled ? 1 : 0
+
+  name       = var.helm_release_name
+  chart      = var.chart_path
+  namespace  = var.apps_namespace
+  timeout    = 1200
+  wait       = true
+  atomic     = false
+  max_history = 5
+
+  values = [yamlencode(local.helm_values)]
+
+  depends_on = [
+    kubernetes_namespace_v1.apps,
+    kubernetes_annotations.default_storage_class,
+    kubernetes_secret_v1.harbor_pull,
+  ]
 }

@@ -75,3 +75,33 @@ Engine name.
 {{- define "spendsmart.engine.fullname" -}}
 {{- printf "%s-engine" (include "spendsmart.fullname" .) | trunc 63 | trimSuffix "-" }}
 {{- end }}
+
+{{/* Public UI / browser base URL (no trailing slash). */}}
+{{- define "spendsmart.publicBaseUrl" -}}
+{{- .Values.publicBaseUrl | trimSuffix "/" }}
+{{- end }}
+
+{{- define "spendsmart.postgresql.host" -}}
+{{- .Values.postgresql.fullnameOverride | default (printf "%s-postgresql" .Release.Name) }}
+{{- end }}
+
+{{- define "spendsmart.clickhouse.host" -}}
+{{- .Values.clickhouse.fullnameOverride | default (printf "%s-clickhouse" .Release.Name) }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.host" -}}
+{{- .Values.keycloak.fullnameOverride | default (printf "%s-keycloak" .Release.Name) }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.secretName" -}}
+{{- include "spendsmart.keycloak.host" . }}
+{{- end }}
+
+{{- define "spendsmart.backend.internalUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:%v" (include "spendsmart.backend.fullname" .) .Release.Namespace .Values.backend.service.port }}
+{{- end }}
+
+{{- define "spendsmart.keycloak.hostname" -}}
+{{- $u := include "spendsmart.publicBaseUrl" . }}
+{{- $u | regexReplaceAll "^https?://" "" | regexReplaceAll "/.*$" "" }}
+{{- end }}

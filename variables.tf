@@ -780,11 +780,30 @@ variable "keycloak_client_id" {
   default     = "uniteconpro"
 }
 
-# EKS workloads (Helm): invoked from Terraform via modules/platform-kubernetes
+# EKS workloads: umbrella Helm chart via modules/platform-kubernetes (helm + kubernetes providers).
 variable "deploy_kubernetes_workloads" {
-  description = "After EKS is ready, run scripts/deploy-databases.sh and scripts/deploy-app.sh via local-exec."
+  description = "After EKS is ready, install charts/spendsmart (data stores, Keycloak, app) and register ALB targets."
   type        = bool
   default     = true
+}
+
+variable "kubernetes_storage_class" {
+  description = "StorageClass for Bitnami PVCs (EKS default is often gp2)."
+  type        = string
+  default     = "gp2"
+}
+
+variable "use_ecr_images" {
+  description = "Pull application images from ECR (no Harbor imagePullSecret)."
+  type        = bool
+  default     = true
+}
+
+variable "encryption_key" {
+  description = "Backend ENCRYPTION_KEY; generated randomly when empty."
+  type        = string
+  sensitive   = true
+  default     = ""
 }
 
 variable "postgres_password" {
@@ -853,4 +872,54 @@ variable "deploy_cloudsentry" {
 variable "engine_enabled" {
   type    = bool
   default = false
+}
+
+variable "engine_image_repository" {
+  type    = string
+  default = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-engine"
+}
+
+variable "engine_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "cloudsentry_image_repository" {
+  type    = string
+  default = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/cloud-sentry"
+}
+
+variable "cloudsentry_image_tag" {
+  type    = string
+  default = "latest"
+}
+
+variable "create_cloudsentry_secrets" {
+  description = "Create gemini-key, aws-access, base-url secrets from TF variables (requires deploy_cloudsentry)."
+  type        = bool
+  default     = false
+}
+
+variable "gemini_api_key" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
+variable "cloudsentry_aws_access_key_id" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
+variable "cloudsentry_aws_secret_access_key" {
+  type      = string
+  sensitive = true
+  default   = ""
+}
+
+variable "uniteconpro_api_key" {
+  type      = string
+  sensitive = true
+  default   = ""
 }

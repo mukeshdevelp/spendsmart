@@ -1,10 +1,24 @@
 apiVersion: v2
 name: spendsmart
-description: SpendSmart / UnitEconPro application Helm chart
+description: SpendSmart platform — data stores, Keycloak, and application (single release)
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.0.0"
 
 maintainers:
   - name: Sumit Roy
     email: sumit.roy@opstree.com
+
+dependencies:
+  - name: postgresql
+    version: 16.2.5
+    repository: https://charts.bitnami.com/bitnami
+    condition: postgresql.enabled
+  - name: clickhouse
+    version: 8.0.5
+    repository: https://charts.bitnami.com/bitnami
+    condition: clickhouse.enabled
+  - name: keycloak
+    version: 24.4.13
+    repository: https://charts.bitnami.com/bitnami
+    condition: keycloak.enabled

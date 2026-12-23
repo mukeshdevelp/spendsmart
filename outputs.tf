@@ -150,18 +150,23 @@ output "analytics_iam_policy_arn" {
 }
 
 output "postgres_host" {
-  description = "In-cluster PostgreSQL service DNS name after deploy-databases.sh."
+  description = "In-cluster PostgreSQL service DNS name (Helm subchart)."
   value       = var.postgres_enabled ? "spendsmart-postgres-postgresql.${var.apps_namespace}.svc.cluster.local" : ""
 }
 
 output "clickhouse_host" {
-  description = "In-cluster ClickHouse service DNS name after deploy-databases.sh."
+  description = "In-cluster ClickHouse service DNS name (Helm subchart)."
   value       = var.clickhouse_enabled ? "spendsmart-clickhouse.${var.apps_namespace}.svc.cluster.local" : ""
 }
 
 output "keycloak_url" {
-  description = "In-cluster Keycloak URL for VITE_KEYCLOAK_URL after deploy-databases.sh."
+  description = "In-cluster Keycloak service URL."
   value       = var.keycloak_enabled ? "http://spendsmart-keycloak.${var.apps_namespace}.svc.cluster.local:${var.keycloak_http_port}" : ""
+}
+
+output "public_base_url" {
+  description = "Browser URL for the SpendSmart UI (ALB HTTP)."
+  value       = local.public_base_url
 }
 
 output "keycloak_realm" {
@@ -175,6 +180,6 @@ output "keycloak_client_id" {
 }
 
 output "deploy_platform_command" {
-  description = "One-shot AWS infra plus in-cluster PostgreSQL, ClickHouse, and Keycloak."
-  value       = "./scripts/deploy-platform.sh"
+  description = "One-shot AWS infra plus umbrella Helm release (databases, Keycloak, app)."
+  value       = "terraform apply"
 }

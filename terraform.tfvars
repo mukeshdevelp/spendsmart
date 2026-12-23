@@ -250,13 +250,18 @@ keycloak_database_name   = "keycloak"
 keycloak_realm           = "uniteconpro"
 keycloak_client_id       = "uniteconpro"
 
-# Helm on EKS (set passwords via environment TF_VAR_* or uncomment below; never commit real secrets)
-deploy_kubernetes_workloads  = true
-backend_image_repository     = "harbor.ldc.opstree.dev/coe/uniteconpro-backend-prod"
-backend_image_tag            = "latest"
-frontend_image_repository    = "harbor.ldc.opstree.dev/coe/uniteconpro-frontend-prod"
-frontend_image_tag           = "latest"
-deploy_cloudsentry           = false
-engine_enabled               = false
-# harbor_dockerconfig_path   = "/path/to/harbor-config.json"
+# Helm on EKS (umbrella chart charts/spendsmart; passwords auto-generated when empty — set TF_VAR_* to pin)
+deploy_kubernetes_workloads = true
+use_ecr_images              = true
+kubernetes_storage_class    = "gp2"
+backend_image_repository    = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-backend"
+backend_image_tag           = "latest"
+frontend_image_repository   = "418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-frontend"
+frontend_image_tag          = "latest"
+deploy_cloudsentry          = true
+create_cloudsentry_secrets  = false
+engine_enabled              = false
+# create_cloudsentry_secrets = true
+# gemini_api_key / cloudsentry_aws_* via TF_VAR_* (sensitive)
+# harbor_dockerconfig_path = "/path/to/harbor-config.json"  # when use_ecr_images = false
 

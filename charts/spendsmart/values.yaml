@@ -1,12 +1,96 @@
-# Single values file — override public URL at deploy: PUBLIC_BASE_URL or terraform output alb_dns_name
+# Overridden at deploy time by Terraform (public URL, passwords, ECR images).
 nameOverride: ""
 fullnameOverride: ""
 
-imagePullSecrets:
-  - name: harbor-ldc-coe-regcred
+imagePullSecrets: []
 
-# Browser-reachable base URL (no trailing slash). Use ngrok HTTPS for login: ./scripts/ngrok-spendsmart.sh
-publicBaseUrl: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
+# Browser-reachable base URL (no trailing slash). Terraform sets http://<alb_dns_name>.
+publicBaseUrl: "http://localhost"
+
+secrets:
+  create: true
+  encryptionKey: ""
+  cloudsentry:
+    create: false
+    geminiApiKey: ""
+    awsAccessKeyId: ""
+    awsSecretAccessKey: ""
+    awsRegion: us-east-1
+    uniteconproApiKey: ""
+
+keycloakRealm:
+  bootstrap: true
+  bootstrapImage: curlimages/curl:8.5.0
+  name: uniteconpro
+  clientId: uniteconpro
+  demoUser: demo
+  demoPassword: Demo123!
+
+global:
+  storageClass: gp2
+  security:
+    allowInsecureImages: true
+
+postgresql:
+  enabled: true
+  fullnameOverride: spendsmart-postgres-postgresql
+  auth:
+    username: spendsmart
+    password: ""
+    database: cloudsentry
+  image:
+    repository: bitnamilegacy/postgresql
+  primary:
+    persistence:
+      storageClass: gp2
+    initdb:
+      scripts:
+        10-keycloak.sql: |
+          CREATE DATABASE keycloak;
+
+clickhouse:
+  enabled: true
+  fullnameOverride: spendsmart-clickhouse
+  auth:
+    username: spendsmart
+    password: ""
+    database: spendsmart
+  shards: 1
+  replicaCount: 1
+  keeper:
+    enabled: false
+  persistence:
+    storageClass: gp2
+  image:
+    repository: bitnamilegacy/clickhouse
+
+keycloak:
+  enabled: true
+  fullnameOverride: spendsmart-keycloak
+  auth:
+    adminUser: admin
+    adminPassword: ""
+  postgresql:
+    enabled: false
+  externalDatabase:
+    host: spendsmart-postgres-postgresql
+    port: 5432
+    user: spendsmart
+    password: ""
+    database: keycloak
+  service:
+    type: ClusterIP
+    ports:
+      http: 8080
+  image:
+    repository: bitnamilegacy/keycloak
+  extraEnvVars:
+    - name: KC_PROXY_HEADERS
+      value: xforwarded
+    - name: KC_HOSTNAME
+      value: ""
+    - name: KC_HOSTNAME_URL
+      value: ""
 
 backend:
   enabled: true
@@ -59,9 +143,9 @@ engine:
   failedJobsHistoryLimit: 3
   suspend: false
   image:
-    repository: harbor.ldc.opstree.dev/coe/uniteconpro-engine-dev
+    repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-engine
     tag: latest
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
   serviceAccount:
     name: uniteconpro-sa
   command:
@@ -91,10 +175,8 @@ engine:
 
 frontend:
   enabled: true
-  # keycloak-js expects this file for check-sso (image does not ship it).
   keycloakSilentSsoPage: true
   keycloakLoginFix: true
-  # Write env-config.js at start (image entrypoint only knows 5 VITE_* keys).
   renderEnvConfig: true
   image:
     repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/uniteconpro-frontend
@@ -111,24 +193,19 @@ frontend:
     name: uniteconpro-frontend
     data:
       VITE_API_BASE_URL: ""
-      # Browser calls Cloud-Sentry via nginx /cloud-sentry/ → service /api/
-      VITE_CLOUD_SENTRY_API_BASE_URL: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com/cloud-sentry"
       VITE_KEYCLOAK_CLIENT_ID: uniteconpro
       VITE_KEYCLOAK_REALM: uniteconpro
-      # Same host as UI; nginx proxies /realms|resources to Keycloak (see nginx.proxyKeycloak).
-      VITE_KEYCLOAK_URL: "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
   nginx:
     enabled: true
     proxyApi: true
     proxyCloudSentry: true
     proxyKeycloak: true
-    keycloakUpstream: spendsmart-keycloak.spendsmart.svc.cluster.local:8080
+    keycloakUpstream: ""
     configMap:
       name: spendsmart-frontend-nginx
     csp:
       connectSrc:
         - "'self'"
-        - "http://spendsmart-dev-alb-2088646807.us-east-1.elb.amazonaws.com"
         - "https://keycloak.opstree.dev"
         - "https://cloud-sentry-api.opstree.dev"
         - "wss:"
@@ -141,9 +218,8 @@ frontend:
       memory: 200Mi
   annotations: {}
 
-# Enable when secrets exist: aws-access, base-url, gemini-key, postgres-config
 cloudsentry:
-  enabled: true
+  enabled: false
   image:
     repository: 418742227863.dkr.ecr.us-east-1.amazonaws.com/spendsmart/cloud-sentry
     tag: latest
