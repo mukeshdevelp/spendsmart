@@ -44,12 +44,17 @@ properties([
         booleanParam(
             name: 'DEPLOY_POSTGRES',
             defaultValue: true,
-            description: 'Install Bitnami PostgreSQL into the namespace for Cloud-Sentry.'
+            description: 'Install PostgreSQL as in-cluster pods.'
         ),
         booleanParam(
             name: 'DEPLOY_CLICKHOUSE',
             defaultValue: true,
-            description: 'Install Bitnami ClickHouse into the namespace for backend and engine.'
+            description: 'Install ClickHouse as in-cluster pods.'
+        ),
+        booleanParam(
+            name: 'DEPLOY_KEYCLOAK',
+            defaultValue: true,
+            description: 'Install Keycloak as in-cluster pods (requires PostgreSQL).'
         ),
         string(
             name: 'POSTGRES_RELEASE',
@@ -118,12 +123,12 @@ properties([
         ),
         string(
             name: 'VITE_KEYCLOAK_REALM',
-            defaultValue: '',
+            defaultValue: 'uniteconpro',
             description: 'Keycloak realm.'
         ),
         string(
             name: 'VITE_KEYCLOAK_URL',
-            defaultValue: '',
+            defaultValue: 'http://spendsmart-keycloak.spendsmart.svc.cluster.local:8080',
             description: 'Keycloak URL.'
         ),
         string(
@@ -172,6 +177,7 @@ node {
             stage('Uninstall Helm') {
                 sh """
                     helm uninstall '${helmRelease}' --namespace '${namespace}' --ignore-not-found
+                    helm uninstall spendsmart-keycloak --namespace '${namespace}' --ignore-not-found
                     helm uninstall '${postgresRelease}' --namespace '${namespace}' --ignore-not-found
                     helm uninstall '${clickhouseRelease}' --namespace '${namespace}' --ignore-not-found
                 """
@@ -242,6 +248,37 @@ node {
                       --from-literal=CLICKHOUSE_USER='${params.CLICKHOUSE_USERNAME}' \
                       --from-literal=CLICKHOUSE_PASSWORD="\$CLICKHOUSE_PASSWORD" \
                       --dry-run=client -o yaml | kubectl apply -f -
+                """
+            }
+        }
+
+        stage('Deploy Keycloak') {
+            if (!params.DEPLOY_KEYCLOAK || !params.DEPLOY_POSTGRES) {
+                echo 'Skipping Keycloak.'
+                return
+            }
+
+            withCredentials([
+                string(credentialsId: params.POSTGRES_PASSWORD_CREDENTIAL_ID, variable: 'POSTGRES_PASSWORD'),
+                string(credentialsId: 'spendsmart-keycloak-admin-password', variable: 'KEYCLOAK_ADMIN_PASSWORD')
+            ]) {
+                sh """
+                    helm repo add bitnami https://charts.bitnami.com/bitnami
+                    helm repo update
+                    helm upgrade --install spendsmart-keycloak bitnami/keycloak \
+                      --namespace '${namespace}' \
+                      --create-namespace \
+                      --set auth.adminUser=admin \
+                      --set auth.adminPassword="\$KEYCLOAK_ADMIN_PASSWORD" \
+                      --set postgresql.enabled=false \
+                      --set externalDatabase.host='${postgresRelease}-postgresql' \
+                      --set externalDatabase.port=5432 \
+                      --set externalDatabase.user='${params.POSTGRES_USERNAME}' \
+                      --set externalDatabase.password="\$POSTGRES_PASSWORD" \
+                      --set externalDatabase.database=keycloak \
+                      --set service.type=NodePort \
+                      --wait \
+                      --timeout 15m
                 """
             }
         }

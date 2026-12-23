@@ -1,0 +1,5 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Unused. ClickHouse now runs as EKS pods via Terraform modules/clickhouse or Jenkinsfile.helm / SpendSmart Helm.
+Resources:
+  UnusedPlaceholder:
+    Type: AWS::CloudFormation::WaitConditionHandle

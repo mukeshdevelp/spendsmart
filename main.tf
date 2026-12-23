@@ -188,5 +188,49 @@ module "iam" {
 
   trusted_principal_type        = var.iam_trusted_principal_type
   trusted_principal_identifiers = local.iam_trusted_principal_identifiers
-  tags = var.tags
+  tags                          = var.tags
+}
+
+module "postgres" {
+  source = "./modules/postgres"
+
+  enabled                = var.postgres_enabled
+  namespace              = var.apps_namespace
+  database_name          = var.postgres_database_name
+  username               = var.postgres_username
+  port                   = var.postgres_port
+  keycloak_database_name = var.keycloak_database_name
+
+  depends_on = [module.eks]
+}
+
+module "clickhouse" {
+  source = "./modules/clickhouse"
+
+  enabled       = var.clickhouse_enabled
+  namespace     = var.apps_namespace
+  database_name = var.clickhouse_database_name
+  username      = var.clickhouse_username
+  http_port     = var.clickhouse_http_port
+  native_port   = var.clickhouse_native_port
+
+  depends_on = [module.eks, module.postgres]
+}
+
+module "keycloak" {
+  source = "./modules/keycloak"
+
+  enabled           = var.keycloak_enabled && var.postgres_enabled
+  namespace         = var.apps_namespace
+  admin_user        = var.keycloak_admin_user
+  http_port         = var.keycloak_http_port
+  postgres_host     = module.postgres.host
+  postgres_port     = module.postgres.port
+  postgres_username = module.postgres.username
+  postgres_password = module.postgres.password
+  postgres_database = var.keycloak_database_name
+  realm             = var.keycloak_realm
+  client_id         = var.keycloak_client_id
+
+  depends_on = [module.postgres]
 }

@@ -37,12 +37,13 @@ bastion_ssh_port = 22
 
 # Replace with your trusted public IP
 bastion_allowed_ssh_cidrs = [
-  "0.0.0.0/0"
+  "0.0.0.0/0",
+  "103.87.45.139/32"
 ]
 
 bastion_egress_cidrs = "0.0.0.0/0"
 
-ec2_key_name = "spendsmart"
+ec2_key_name = "spendsmart.pem"
 
 bastion_instance_type    = "t3.micro"
 bastion_root_volume_size = 8
@@ -122,7 +123,7 @@ eks_node_group_name_prefix           = "node-group-"
 # Node Group
 eks_node_capacity_type = "ON_DEMAND"
 # AMI type
-eks_node_ami_type      = "AL2023_x86_64_STANDARD"
+eks_node_ami_type = "AL2023_x86_64_STANDARD"
 
 eks_node_az_label_key = "spendsmart.io/az"
 
@@ -133,7 +134,8 @@ eks_node_update_max_unavailable = 1
 eks_addons = [
   "vpc-cni",
   "kube-proxy",
-  "coredns"
+  "coredns",
+  "aws-ebs-csi-driver"
 ]
 
 
@@ -174,7 +176,7 @@ alb_listener_protocol = "HTTP"
 
 alb_listener_action_type = "forward"
 
-alb_target_port = 30080 
+alb_target_port = 30080
 
 alb_target_group_name_suffix     = "-eks"
 alb_target_group_tag_name_suffix = "-eks-tg"
@@ -193,7 +195,7 @@ alb_health_check_unhealthy_threshold = 3
 # S3
 
 
-bucket_name = "athena-results-spendsmart-dev-12345"
+bucket_name = "athena-results-spendsmart-dev-418742227863"
 
 data_prefix           = "data"
 athena_results_prefix = "athena-results"
@@ -216,8 +218,8 @@ athena_results_expiration_days = 30
 
 # GLUE / ATHENA
 
-glue_database_name          = "spendsmart_analytics"
-athena_workgroup_name       = "spendsmart"
+glue_database_name    = "spendsmart_analytics"
+athena_workgroup_name = "spendsmart"
 # Amazon Athena query data-scanned limit
 athena_bytes_scanned_cutoff = 10737418240
 
@@ -228,4 +230,22 @@ iam_role_name_suffix   = "-analytics-role"
 iam_policy_name_suffix = "-analytics-policy"
 
 iam_trusted_principal_type = "AWS"
+
+# PostgreSQL / ClickHouse / Keycloak pods (same names as CFT/parameters.json)
+apps_namespace           = "spendsmart"
+postgres_enabled         = true
+postgres_database_name   = "cloudsentry"
+postgres_username        = "spendsmart"
+postgres_port            = 5432
+clickhouse_enabled       = true
+clickhouse_database_name = "spendsmart"
+clickhouse_username      = "spendsmart"
+clickhouse_http_port     = 8123
+clickhouse_native_port   = 9000
+keycloak_enabled         = true
+keycloak_admin_user      = "admin"
+keycloak_http_port       = 8080
+keycloak_database_name   = "keycloak"
+keycloak_realm           = "uniteconpro"
+keycloak_client_id       = "uniteconpro"
 

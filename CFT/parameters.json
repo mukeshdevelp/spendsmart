@@ -1,6 +1,6 @@
 [
   {
-    "ParameterKey": "Ec2KeyName",
+    "ParameterKey": "ExistingEc2KeyName",
     "ParameterValue": "spendsmart.pem"
   },
   {
@@ -10,5 +10,45 @@
   {
     "ParameterKey": "S3BucketName",
     "ParameterValue": "athena-results-spendsmart-dev-418742227863"
+  },
+  {
+    "ParameterKey": "PostgresEnabled",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "PostgresDatabaseName",
+    "ParameterValue": "cloudsentry"
+  },
+  {
+    "ParameterKey": "PostgresUsername",
+    "ParameterValue": "spendsmart"
+  },
+  {
+    "ParameterKey": "ClickHouseEnabled",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "ClickHouseDatabaseName",
+    "ParameterValue": "spendsmart"
+  },
+  {
+    "ParameterKey": "ClickHouseUsername",
+    "ParameterValue": "spendsmart"
+  },
+  {
+    "ParameterKey": "KeycloakEnabled",
+    "ParameterValue": "true"
+  },
+  {
+    "ParameterKey": "KeycloakAdminUser",
+    "ParameterValue": "admin"
+  },
+  {
+    "ParameterKey": "KeycloakRealm",
+    "ParameterValue": "uniteconpro"
+  },
+  {
+    "ParameterKey": "KeycloakClientId",
+    "ParameterValue": "uniteconpro"
   }
 ]

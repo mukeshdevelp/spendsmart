@@ -70,6 +70,11 @@ resource "aws_iam_role_policy_attachment" "eks_ecr" {
   policy_arn = var.eks_node_ecr_policy_arn
 }
 
+resource "aws_iam_role_policy_attachment" "eks_ebs_csi" {
+  role       = aws_iam_role.eks_nodes.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy"
+}
+
 
 
 # EKS CLUSTER

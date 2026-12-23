@@ -148,3 +148,28 @@ output "analytics_iam_policy_arn" {
   description = "Analytics IAM policy ARN for spendsmart analytics"
   value       = module.iam.policy_arn
 }
+
+output "postgres_host" {
+  description = "In-cluster PostgreSQL service name."
+  value       = module.postgres.host
+}
+
+output "clickhouse_host" {
+  description = "In-cluster ClickHouse service name."
+  value       = module.clickhouse.host
+}
+
+output "keycloak_url" {
+  description = "In-cluster Keycloak URL. Use as VITE_KEYCLOAK_URL from the cluster, or the NodePort via the ALB."
+  value       = module.keycloak.url
+}
+
+output "keycloak_realm" {
+  description = "CFT KeycloakRealm."
+  value       = module.keycloak.realm
+}
+
+output "keycloak_client_id" {
+  description = "CFT KeycloakClientId."
+  value       = module.keycloak.client_id
+}

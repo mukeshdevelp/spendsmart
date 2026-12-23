@@ -684,3 +684,100 @@ variable "iam_trusted_principal_identifiers" {
   type        = list(string)
   default     = []
 }
+
+# PostgreSQL / ClickHouse / Keycloak pods — names match CFT parameters
+variable "apps_namespace" {
+  description = "CFT Namespace for database and Keycloak pods."
+  type        = string
+  default     = "spendsmart"
+}
+
+variable "postgres_enabled" {
+  description = "CFT PostgresEnabled."
+  type        = bool
+  default     = true
+}
+
+variable "postgres_database_name" {
+  description = "CFT PostgresDatabaseName."
+  type        = string
+  default     = "cloudsentry"
+}
+
+variable "postgres_username" {
+  description = "CFT PostgresUsername."
+  type        = string
+  default     = "spendsmart"
+}
+
+variable "postgres_port" {
+  description = "CFT PostgresPort."
+  type        = number
+  default     = 5432
+}
+
+variable "clickhouse_enabled" {
+  description = "CFT ClickHouseEnabled."
+  type        = bool
+  default     = true
+}
+
+variable "clickhouse_database_name" {
+  description = "CFT ClickHouseDatabaseName."
+  type        = string
+  default     = "spendsmart"
+}
+
+variable "clickhouse_username" {
+  description = "CFT ClickHouseUsername."
+  type        = string
+  default     = "spendsmart"
+}
+
+variable "clickhouse_http_port" {
+  description = "CFT ClickHouseHttpPort."
+  type        = number
+  default     = 8123
+}
+
+variable "clickhouse_native_port" {
+  description = "CFT ClickHouseNativePort."
+  type        = number
+  default     = 9000
+}
+
+variable "keycloak_enabled" {
+  description = "CFT KeycloakEnabled."
+  type        = bool
+  default     = true
+}
+
+variable "keycloak_admin_user" {
+  description = "CFT KeycloakAdminUser."
+  type        = string
+  default     = "admin"
+}
+
+variable "keycloak_http_port" {
+  description = "CFT KeycloakHttpPort."
+  type        = number
+  default     = 8080
+}
+
+variable "keycloak_database_name" {
+  description = "CFT KeycloakDatabaseName."
+  type        = string
+  default     = "keycloak"
+}
+
+variable "keycloak_realm" {
+  description = "CFT KeycloakRealm."
+  type        = string
+  default     = "uniteconpro"
+}
+
+variable "keycloak_client_id" {
+  description = "CFT KeycloakClientId."
+  type        = string
+  default     = "uniteconpro"
+}

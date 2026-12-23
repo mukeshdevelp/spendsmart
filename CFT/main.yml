@@ -624,6 +624,52 @@ Parameters:
     Default: '1.11.0'
     Description: AWS Load Balancer Controller Helm chart version matching AlbControllerVersion.
 
+  PostgresEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+  PostgresDatabaseName:
+    Type: String
+    Default: cloudsentry
+  PostgresUsername:
+    Type: String
+    Default: spendsmart
+  PostgresPort:
+    Type: Number
+    Default: 5432
+  ClickHouseEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+  ClickHouseDatabaseName:
+    Type: String
+    Default: spendsmart
+  ClickHouseUsername:
+    Type: String
+    Default: spendsmart
+  ClickHouseHttpPort:
+    Type: Number
+    Default: 8123
+  KeycloakEnabled:
+    Type: String
+    AllowedValues: ['true', 'false']
+    Default: 'true'
+  KeycloakAdminUser:
+    Type: String
+    Default: admin
+  KeycloakHttpPort:
+    Type: Number
+    Default: 8080
+  KeycloakDatabaseName:
+    Type: String
+    Default: keycloak
+  KeycloakRealm:
+    Type: String
+    Default: uniteconpro
+  KeycloakClientId:
+    Type: String
+    Default: uniteconpro
+
 Rules:
   ExistingEksInputsRequired:
     RuleCondition: !Equals [!Ref EksClusterMode, UseExisting]
@@ -900,6 +946,20 @@ Resources:
         AlbScheme: !Ref SpendSmartAlbScheme
         AlbControllerVersion: !Ref AlbControllerVersion
         AlbControllerChartVersion: !Ref AlbControllerChartVersion
+        PostgresEnabled: !Ref PostgresEnabled
+        PostgresDatabaseName: !Ref PostgresDatabaseName
+        PostgresUsername: !Ref PostgresUsername
+        PostgresPort: !Ref PostgresPort
+        ClickHouseEnabled: !Ref ClickHouseEnabled
+        ClickHouseDatabaseName: !Ref ClickHouseDatabaseName
+        ClickHouseUsername: !Ref ClickHouseUsername
+        ClickHouseHttpPort: !Ref ClickHouseHttpPort
+        KeycloakEnabled: !Ref KeycloakEnabled
+        KeycloakAdminUser: !Ref KeycloakAdminUser
+        KeycloakHttpPort: !Ref KeycloakHttpPort
+        KeycloakDatabaseName: !Ref KeycloakDatabaseName
+        KeycloakRealm: !Ref KeycloakRealm
+        KeycloakClientId: !Ref KeycloakClientId
 
   S3:
     Type: AWS::CloudFormation::Stack
@@ -1094,3 +1154,9 @@ Outputs:
     Value: !GetAtt Network.Outputs.NatGatewayIds
   BucketArn:
     Value: !GetAtt S3.Outputs.BucketArn
+  KeycloakRealm:
+    Condition: InstallSpendSmart
+    Value: !Ref KeycloakRealm
+  KeycloakClientId:
+    Condition: InstallSpendSmart
+    Value: !Ref KeycloakClientId

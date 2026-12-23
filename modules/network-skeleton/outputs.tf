@@ -23,6 +23,21 @@ output "first_public_subnet_id" {
   value       = aws_subnet.public_subnets[local.azs[0]].id
 }
 
+output "first_private_subnet_id" {
+  description = "First private subnet ID."
+  value       = aws_subnet.private_subents[local.azs[0]].id
+}
+
+output "second_public_subnet_id" {
+  description = "Second public subnet ID."
+  value       = aws_subnet.public_subnets[local.azs[1]].id
+}
+
+output "second_private_subnet_id" {
+  description = "Second private subnet ID."
+  value       = aws_subnet.private_subents[local.azs[1]].id
+}
+
 output "private_subnet_map" {
   description = "Private subnet details keyed by availability zone."
   value = {
