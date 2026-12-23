@@ -1,0 +1,101 @@
+@Library('spendsmart-shared-lib') _
+properties([
+    parameters([
+        choice(
+            name: 'TERRAFORM_ACTION',
+            choices: ['apply', 'destroy'],
+            description: 'Apply or destroy the Terraform modules (network, bastion, EKS, S3, Glue, Athena, IAM).'
+        ),
+        choice(
+            name: 'HELM_ACTION',
+            choices: ['upgrade', 'skip', 'uninstall'],
+            description: 'Install/upgrade SpendSmart Helm after apply, skip Helm, or uninstall the release before destroy.'
+        )
+    ])
+])
+
+node {
+    def awsRegion = 'us-east-1'
+    def terraformDir = '.'
+    def stateBucketName = 'spendsmart-terraform-state'
+    def stateKey = 'aws/infra/terraform.tfstate'
+    def awsCredentialId = 'aws-creds'
+    def clusterName = 'spendsmart'
+    def helmNamespace = 'spendsmart'
+    def helmRelease = 'spendsmart'
+    def chartRepo = 'https://github.com/OT-CONTAINER-KIT/helm-charts.git'
+    def chartBranch = 'feature/spendsmart-helm-chart'
+    def chartPath = 'charts/spendsmart'
+
+    checkout scm
+
+    withCredentials([[
+        $class: 'AmazonWebServicesCredentialsBinding',
+        credentialsId: awsCredentialId
+    ]]) {
+        dir(terraformDir) {
+            stage('Terraform Init') {
+                sh """
+                    terraform init -input=false -reconfigure \
+                      -backend-config="bucket=${stateBucketName}" \
+                      -backend-config="key=${stateKey}" \
+                      -backend-config="region=${awsRegion}" \
+                      -backend-config="encrypt=true"
+                """
+            }
+
+            if (params.TERRAFORM_ACTION == 'destroy') {
+                stage('Helm Uninstall') {
+                    if (params.HELM_ACTION != 'skip') {
+                        sh """
+                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName} || true
+                            helm uninstall ${helmRelease} --namespace ${helmNamespace} --ignore-not-found || true
+                        """
+                    } else {
+                        echo 'Skipping Helm uninstall.'
+                    }
+                }
+
+                stage('Terraform Destroy') {
+                    sh """
+                        terraform plan -destroy -input=false -out=tfplan
+                        terraform apply -input=false -auto-approve tfplan
+                    """
+                }
+            } else {
+                stage('Terraform Plan') {
+                    sh 'terraform plan -input=false -out=tfplan'
+                }
+
+                stage('Terraform Apply') {
+                    sh 'terraform apply -input=false -auto-approve tfplan'
+                }
+
+                stage('Helm Deploy') {
+                    if (params.HELM_ACTION == 'skip') {
+                        echo 'Skipping Helm deploy.'
+                    } else if (params.HELM_ACTION == 'uninstall') {
+                        sh """
+                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName}
+                            helm uninstall ${helmRelease} --namespace ${helmNamespace} --ignore-not-found
+                        """
+                    } else {
+                        sh """
+                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName}
+                            rm -rf /tmp/spendsmart-helm-charts
+                            git clone --depth 1 --branch ${chartBranch} ${chartRepo} /tmp/spendsmart-helm-charts
+                            helm upgrade --install ${helmRelease} /tmp/spendsmart-helm-charts/${chartPath} \
+                              --namespace ${helmNamespace} \
+                              --create-namespace \
+                              --set-string frontend.service.type=NodePort \
+                              --wait \
+                              --timeout 15m
+                            helm status ${helmRelease} --namespace ${helmNamespace}
+                            kubectl get pods,svc,ingress -n ${helmNamespace}
+                        """
+                    }
+                }
+            }
+        }
+    }
+}

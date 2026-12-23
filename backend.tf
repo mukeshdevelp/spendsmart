@@ -3,7 +3,7 @@
 # `terraform init -migrate-state`.
 terraform {
   backend "s3" {
-    bucket       = "spendsmart-dev-123456789012"
+    bucket       = "spendsmart-cfn-packages-12345"
     key          = "aws/infra/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true

@@ -42,7 +42,7 @@ bastion_allowed_ssh_cidrs = [
 
 bastion_egress_cidrs = "0.0.0.0/0"
 
-ec2_key_name = "observability.pem"
+ec2_key_name = "spendsmart"
 
 bastion_instance_type    = "t3.micro"
 bastion_root_volume_size = 8
@@ -193,7 +193,7 @@ alb_health_check_unhealthy_threshold = 3
 # S3
 
 
-bucket_name = "athena-results-spendsmart-dev"
+bucket_name = "athena-results-spendsmart-dev-12345"
 
 data_prefix           = "data"
 athena_results_prefix = "athena-results"
