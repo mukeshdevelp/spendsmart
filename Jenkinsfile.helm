@@ -2,100 +2,284 @@
 properties([
     parameters([
         choice(
-            name: 'TERRAFORM_ACTION',
-            choices: ['apply', 'destroy'],
-            description: 'Apply or destroy the Terraform modules (network, bastion, EKS, S3, Glue, Athena, IAM).'
+            name: 'ACTION',
+            choices: ['deploy', 'uninstall'],
+            description: 'Deploy or uninstall SpendSmart Helm and optional in-cluster databases. Infra is not created here.'
         ),
-        choice(
-            name: 'HELM_ACTION',
-            choices: ['upgrade', 'skip', 'uninstall'],
-            description: 'Install/upgrade SpendSmart Helm after apply, skip Helm, or uninstall the release before destroy.'
+        string(
+            name: 'AWS_REGION',
+            defaultValue: 'us-east-1',
+            description: 'Region of the existing EKS cluster.'
+        ),
+        string(
+            name: 'EKS_CLUSTER_NAME',
+            defaultValue: 'spendsmart',
+            description: 'Existing EKS cluster name.'
+        ),
+        string(
+            name: 'NAMESPACE',
+            defaultValue: 'spendsmart',
+            description: 'Kubernetes namespace for Helm releases and Secrets.'
+        ),
+        string(
+            name: 'HELM_RELEASE',
+            defaultValue: 'spendsmart',
+            description: 'SpendSmart Helm release name.'
+        ),
+        string(
+            name: 'CHART_REPO',
+            defaultValue: 'https://github.com/OT-CONTAINER-KIT/helm-charts.git',
+            description: 'Git repository that contains the SpendSmart chart.'
+        ),
+        string(
+            name: 'CHART_BRANCH',
+            defaultValue: 'feature/spendsmart-helm-chart',
+            description: 'Git branch of the SpendSmart chart.'
+        ),
+        string(
+            name: 'CHART_PATH',
+            defaultValue: 'charts/spendsmart',
+            description: 'Path to the chart inside the Git repository.'
+        ),
+        booleanParam(
+            name: 'DEPLOY_POSTGRES',
+            defaultValue: true,
+            description: 'Install Bitnami PostgreSQL into the namespace for Cloud-Sentry.'
+        ),
+        booleanParam(
+            name: 'DEPLOY_CLICKHOUSE',
+            defaultValue: true,
+            description: 'Install Bitnami ClickHouse into the namespace for backend and engine.'
+        ),
+        string(
+            name: 'POSTGRES_RELEASE',
+            defaultValue: 'spendsmart-postgres',
+            description: 'Helm release name for PostgreSQL.'
+        ),
+        string(
+            name: 'CLICKHOUSE_RELEASE',
+            defaultValue: 'spendsmart-clickhouse',
+            description: 'Helm release name for ClickHouse.'
+        ),
+        string(
+            name: 'POSTGRES_DATABASE',
+            defaultValue: 'cloudsentry',
+            description: 'PostgreSQL database name.'
+        ),
+        string(
+            name: 'POSTGRES_USERNAME',
+            defaultValue: 'cloudsentry',
+            description: 'PostgreSQL username.'
+        ),
+        string(
+            name: 'CLICKHOUSE_DATABASE',
+            defaultValue: 'spendsmart',
+            description: 'ClickHouse database name.'
+        ),
+        string(
+            name: 'CLICKHOUSE_USERNAME',
+            defaultValue: 'spendsmart',
+            description: 'ClickHouse username.'
+        ),
+        string(
+            name: 'FRONTEND_SERVICE_TYPE',
+            defaultValue: 'NodePort',
+            description: 'Frontend Service type. Use NodePort so the existing ALB can target worker nodes.'
+        ),
+        string(
+            name: 'BACKEND_IMAGE_TAG',
+            defaultValue: '39',
+            description: 'Backend image tag.'
+        ),
+        string(
+            name: 'FRONTEND_IMAGE_TAG',
+            defaultValue: '39',
+            description: 'Frontend image tag.'
+        ),
+        string(
+            name: 'CLOUDSENTRY_IMAGE_TAG',
+            defaultValue: '10',
+            description: 'Cloud-Sentry image tag.'
+        ),
+        string(
+            name: 'VITE_API_BASE_URL',
+            defaultValue: '',
+            description: 'Frontend VITE_API_BASE_URL.'
+        ),
+        string(
+            name: 'VITE_CLOUD_SENTRY_API_BASE_URL',
+            defaultValue: '',
+            description: 'Frontend VITE_CLOUD_SENTRY_API_BASE_URL.'
+        ),
+        string(
+            name: 'VITE_KEYCLOAK_CLIENT_ID',
+            defaultValue: 'uniteconpro',
+            description: 'Keycloak client ID.'
+        ),
+        string(
+            name: 'VITE_KEYCLOAK_REALM',
+            defaultValue: '',
+            description: 'Keycloak realm.'
+        ),
+        string(
+            name: 'VITE_KEYCLOAK_URL',
+            defaultValue: '',
+            description: 'Keycloak URL.'
+        ),
+        string(
+            name: 'AWS_CREDENTIAL_ID',
+            defaultValue: 'aws-creds',
+            description: 'Jenkins AWS credentials ID used only to call aws eks update-kubeconfig.'
+        ),
+        string(
+            name: 'POSTGRES_PASSWORD_CREDENTIAL_ID',
+            defaultValue: 'spendsmart-postgres-password',
+            description: 'Jenkins Secret text credential for the PostgreSQL password.'
+        ),
+        string(
+            name: 'CLICKHOUSE_PASSWORD_CREDENTIAL_ID',
+            defaultValue: 'spendsmart-clickhouse-password',
+            description: 'Jenkins Secret text credential for the ClickHouse password.'
         )
     ])
 ])
 
 node {
-    def awsRegion = 'us-east-1'
-    def terraformDir = '.'
-    def stateBucketName = 'spendsmart-terraform-state'
-    def stateKey = 'aws/infra/terraform.tfstate'
-    def awsCredentialId = 'aws-creds'
-    def clusterName = 'spendsmart'
-    def helmNamespace = 'spendsmart'
-    def helmRelease = 'spendsmart'
-    def chartRepo = 'https://github.com/OT-CONTAINER-KIT/helm-charts.git'
-    def chartBranch = 'feature/spendsmart-helm-chart'
-    def chartPath = 'charts/spendsmart'
-
     checkout scm
+
+    def awsRegion = params.AWS_REGION
+    def clusterName = params.EKS_CLUSTER_NAME
+    def namespace = params.NAMESPACE
+    def helmRelease = params.HELM_RELEASE
+    def chartRepo = params.CHART_REPO
+    def chartBranch = params.CHART_BRANCH
+    def chartPath = params.CHART_PATH
+    def postgresRelease = params.POSTGRES_RELEASE
+    def clickhouseRelease = params.CLICKHOUSE_RELEASE
 
     withCredentials([[
         $class: 'AmazonWebServicesCredentialsBinding',
-        credentialsId: awsCredentialId
+        credentialsId: params.AWS_CREDENTIAL_ID
     ]]) {
-        dir(terraformDir) {
-            stage('Terraform Init') {
+        stage('Kubeconfig') {
+            sh """
+                aws eks update-kubeconfig --region '${awsRegion}' --name '${clusterName}'
+                kubectl get ns '${namespace}' >/dev/null 2>&1 || kubectl create namespace '${namespace}'
+            """
+        }
+
+        if (params.ACTION == 'uninstall') {
+            stage('Uninstall Helm') {
                 sh """
-                    terraform init -input=false -reconfigure \
-                      -backend-config="bucket=${stateBucketName}" \
-                      -backend-config="key=${stateKey}" \
-                      -backend-config="region=${awsRegion}" \
-                      -backend-config="encrypt=true"
+                    helm uninstall '${helmRelease}' --namespace '${namespace}' --ignore-not-found
+                    helm uninstall '${postgresRelease}' --namespace '${namespace}' --ignore-not-found
+                    helm uninstall '${clickhouseRelease}' --namespace '${namespace}' --ignore-not-found
                 """
             }
+            return
+        }
 
-            if (params.TERRAFORM_ACTION == 'destroy') {
-                stage('Helm Uninstall') {
-                    if (params.HELM_ACTION != 'skip') {
-                        sh """
-                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName} || true
-                            helm uninstall ${helmRelease} --namespace ${helmNamespace} --ignore-not-found || true
-                        """
-                    } else {
-                        echo 'Skipping Helm uninstall.'
-                    }
-                }
-
-                stage('Terraform Destroy') {
-                    sh """
-                        terraform plan -destroy -input=false -out=tfplan
-                        terraform apply -input=false -auto-approve tfplan
-                    """
-                }
-            } else {
-                stage('Terraform Plan') {
-                    sh 'terraform plan -input=false -out=tfplan'
-                }
-
-                stage('Terraform Apply') {
-                    sh 'terraform apply -input=false -auto-approve tfplan'
-                }
-
-                stage('Helm Deploy') {
-                    if (params.HELM_ACTION == 'skip') {
-                        echo 'Skipping Helm deploy.'
-                    } else if (params.HELM_ACTION == 'uninstall') {
-                        sh """
-                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName}
-                            helm uninstall ${helmRelease} --namespace ${helmNamespace} --ignore-not-found
-                        """
-                    } else {
-                        sh """
-                            aws eks update-kubeconfig --region ${awsRegion} --name ${clusterName}
-                            rm -rf /tmp/spendsmart-helm-charts
-                            git clone --depth 1 --branch ${chartBranch} ${chartRepo} /tmp/spendsmart-helm-charts
-                            helm upgrade --install ${helmRelease} /tmp/spendsmart-helm-charts/${chartPath} \
-                              --namespace ${helmNamespace} \
-                              --create-namespace \
-                              --set-string frontend.service.type=NodePort \
-                              --wait \
-                              --timeout 15m
-                            helm status ${helmRelease} --namespace ${helmNamespace}
-                            kubectl get pods,svc,ingress -n ${helmNamespace}
-                        """
-                    }
-                }
+        stage('Deploy PostgreSQL') {
+            if (!params.DEPLOY_POSTGRES) {
+                echo 'Skipping PostgreSQL.'
+                return
             }
+
+            withCredentials([string(credentialsId: params.POSTGRES_PASSWORD_CREDENTIAL_ID, variable: 'POSTGRES_PASSWORD')]) {
+                sh """
+                    helm repo add bitnami https://charts.bitnami.com/bitnami
+                    helm repo update
+                    helm upgrade --install '${postgresRelease}' bitnami/postgresql \
+                      --namespace '${namespace}' \
+                      --create-namespace \
+                      --set auth.username='${params.POSTGRES_USERNAME}' \
+                      --set auth.password="\$POSTGRES_PASSWORD" \
+                      --set auth.database='${params.POSTGRES_DATABASE}' \
+                      --wait \
+                      --timeout 10m
+
+                    kubectl -n '${namespace}' create secret generic postgres-config \
+                      --from-literal=POSTGRES_HOST='${postgresRelease}-postgresql' \
+                      --from-literal=POSTGRES_PORT='5432' \
+                      --from-literal=POSTGRES_DB='${params.POSTGRES_DATABASE}' \
+                      --from-literal=POSTGRES_USER='${params.POSTGRES_USERNAME}' \
+                      --from-literal=POSTGRES_PASSWORD="\$POSTGRES_PASSWORD" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                """
+            }
+        }
+
+        stage('Deploy ClickHouse') {
+            if (!params.DEPLOY_CLICKHOUSE) {
+                echo 'Skipping ClickHouse.'
+                return
+            }
+
+            withCredentials([string(credentialsId: params.CLICKHOUSE_PASSWORD_CREDENTIAL_ID, variable: 'CLICKHOUSE_PASSWORD')]) {
+                sh """
+                    helm repo add bitnami https://charts.bitnami.com/bitnami
+                    helm repo update
+                    helm upgrade --install '${clickhouseRelease}' bitnami/clickhouse \
+                      --namespace '${namespace}' \
+                      --create-namespace \
+                      --set auth.username='${params.CLICKHOUSE_USERNAME}' \
+                      --set auth.password="\$CLICKHOUSE_PASSWORD" \
+                      --wait \
+                      --timeout 15m
+
+                    kubectl -n '${namespace}' create secret generic clickhouse \
+                      --from-literal=CLICKHOUSE_HOST='${clickhouseRelease}-clickhouse' \
+                      --from-literal=CLICKHOUSE_PORT='8123' \
+                      --from-literal=CLICKHOUSE_DB='${params.CLICKHOUSE_DATABASE}' \
+                      --from-literal=CLICKHOUSE_USER='${params.CLICKHOUSE_USERNAME}' \
+                      --from-literal=CLICKHOUSE_PASSWORD="\$CLICKHOUSE_PASSWORD" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+
+                    kubectl -n '${namespace}' create secret generic clickhouse-db \
+                      --from-literal=CLICKHOUSE_HOST='${clickhouseRelease}-clickhouse' \
+                      --from-literal=CLICKHOUSE_PORT='8123' \
+                      --from-literal=CLICKHOUSE_DB='${params.CLICKHOUSE_DATABASE}' \
+                      --from-literal=CLICKHOUSE_USER='${params.CLICKHOUSE_USERNAME}' \
+                      --from-literal=CLICKHOUSE_PASSWORD="\$CLICKHOUSE_PASSWORD" \
+                      --dry-run=client -o yaml | kubectl apply -f -
+                """
+            }
+        }
+
+        stage('Deploy SpendSmart Helm') {
+            writeFile file: 'spendsmart-ci-values.yaml', text: """
+backend:
+  image:
+    tag: "${params.BACKEND_IMAGE_TAG}"
+frontend:
+  image:
+    tag: "${params.FRONTEND_IMAGE_TAG}"
+  service:
+    type: ${params.FRONTEND_SERVICE_TYPE}
+  configMap:
+    data:
+      VITE_API_BASE_URL: "${params.VITE_API_BASE_URL}"
+      VITE_CLOUD_SENTRY_API_BASE_URL: "${params.VITE_CLOUD_SENTRY_API_BASE_URL}"
+      VITE_KEYCLOAK_CLIENT_ID: "${params.VITE_KEYCLOAK_CLIENT_ID}"
+      VITE_KEYCLOAK_REALM: "${params.VITE_KEYCLOAK_REALM}"
+      VITE_KEYCLOAK_URL: "${params.VITE_KEYCLOAK_URL}"
+cloudsentry:
+  image:
+    tag: "${params.CLOUDSENTRY_IMAGE_TAG}"
+"""
+
+            sh """
+                rm -rf /tmp/spendsmart-helm-charts
+                git clone --depth 1 --branch '${chartBranch}' '${chartRepo}' /tmp/spendsmart-helm-charts
+                helm upgrade --install '${helmRelease}' /tmp/spendsmart-helm-charts/${chartPath} \
+                  --namespace '${namespace}' \
+                  --create-namespace \
+                  --values spendsmart-ci-values.yaml \
+                  --wait \
+                  --timeout 15m
+                helm status '${helmRelease}' --namespace '${namespace}'
+                kubectl get pods,svc,secret -n '${namespace}'
+            """
         }
     }
 }
